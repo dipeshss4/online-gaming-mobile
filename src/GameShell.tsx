@@ -8,6 +8,7 @@ import { c } from './theme';
 import { GameLogo, themeOf } from './GameLogo';
 import { SpinButton } from './fx/SpinButton';
 import { Ambience } from './fx/Ambience';
+import { WinMeter } from './fx/WinMeter';
 import { BIG_WIN, PlayControls } from './playControls';
 import { SCENE_ART } from './sceneArt';
 
@@ -106,7 +107,7 @@ export function GameShell({ game, balance, onBack, backDisabled, status, notice,
       <Tap haptic="select" accessibilityLabel="Game information" onPress={() => setOpen(true)} style={[g.round, { borderColor: theme.frame }]}><Text style={g.info}>i</Text></Tap>
       {controls ?? <>
         <View style={[g.bet, !landscape && width < 600 && g.betStacked]}>{bet}</View>
-        {win !== undefined && <View style={g.win}><Text style={g.winLabel}>WIN</Text><Text style={[g.winValue, { color: theme.accent }]} numberOfLines={1} adjustsFontSizeToFit>{win}</Text></View>}
+        {win !== undefined && <View style={g.win}><Text style={g.winLabel}>WIN</Text><WinMeter value={win} color={theme.accent} style={g.winValue} /></View>}
         {play && (play.rules.turboAllowed || play.rules.autoplay.enabled) && <View style={g.side}>
           {play.rules.autoplay.enabled && <Tap haptic="select" accessibilityLabel={auto ? 'Stop autoplay' : 'Autoplay'} accessibilityState={{ selected: auto }}
             disabled={!auto && (busy || !!spin?.disabled)} onPress={() => auto ? stopAuto() : setPicking(true)}

@@ -182,7 +182,7 @@ export function NativeDevilHeart({ game, token, userId, initialBalance, onClose,
         <View style={[d.tags, { height: size * 3 + 38 }]}>{LINES.map((rows, line) => <Text key={line} style={[d.tag, { top: tagTop(rows[0], line, 'left', size) + 19, backgroundColor: LINE_COLORS[line], opacity: lines.includes(line) ? 1 : .55 }]}>{line + 1}</Text>)}</View>
         <MarqueeFrame colors={['#ffd08a', '#c0300f', '#4a0505']} bulb="#ffd8a0" excited={lines.length > 0 && !busy} reduced={reduced}>
           <View style={d.reels}>{[0, 1, 2].map(reel => <SpinReel key={reel} index={reel} size={size} width={size * reelWidth} reduced={reduced} strip={BLUR}
-            cells={[0, 1, 2].map(row => screen[row * 3 + reel])} spinning={spinning[reel]} style={locked[reel] ? d.locked : d.reel}
+            cells={[0, 1, 2].map(row => screen[row * 3 + reel])} spinning={spinning[reel]} special={symbol => WILDS.includes(symbol) || symbol === 'JACKPOT'} style={locked[reel] ? d.locked : d.reel}
             lit={row => lit.has(row * 3 + reel) ? LINE_COLORS[lines.find(line => cellsOf(line).includes(row * 3 + reel)) ?? 0] : null} dim={lines.length > 0}
             render={(symbol, cell) => <DevilSymbol symbol={symbol} size={cell * .78} />}>
             {locked[reel] && <Text style={d.lockTag}>LOCKED</Text>}

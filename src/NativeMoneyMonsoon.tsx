@@ -86,6 +86,7 @@ export function NativeMoneyMonsoon({ game, token, userId, initialBalance, onClos
   const [teaseFrom, setTeaseFrom] = useState<number | null>(null);
   // The storm: respins left and the board's total so far, and the coins that just dropped in.
   const [storm, setStorm] = useState<{ left: number; total: number } | null>(null), [fresh, setFresh] = useState<number[]>([]);
+  const [lineLabel, setLineLabel] = useState('');
   const [banner, setBanner] = useState<string | null>(null), [meter, setMeter] = useState(0), [win, setWin] = useState<Win | null>(null);
   const [status, setStatus] = useState(IDLE);
   const alive = useRef(true), lock = useRef(false), fast = useRef(false);
@@ -135,7 +136,7 @@ export function NativeMoneyMonsoon({ game, token, userId, initialBalance, onClos
         await wait(450); setWins(found);
         for (const line of found.slice(0, 6)) {
           if (!alive.current) return;
-          setShown(line.index); running += line.pays * perLine; setMeter(running);
+          setShown(line.index); setLineLabel(cash(line.pays * perLine)); running += line.pays * perLine; setMeter(running);
           setStatus(`LINE ${line.index + 1} · ${cash(line.pays * perLine)}`); feel('select'); sound.play('reel-land');
           await wait(found.length > 3 ? 520 : 800);
         }
@@ -244,6 +245,7 @@ export function NativeMoneyMonsoon({ game, token, userId, initialBalance, onClos
                 </View>; })}</View>)}</View>
             : <View style={l.reels}>{Array.from({ length: REELS }, (_, reel) => <SpinReel key={reel} index={reel} size={cell} width={cell * 1.08} reduced={reduced}
               strip={reel === REELS - 1 ? VAULT_STRIP : STRIP} spinning={busy && stopped <= reel} tease={busy && teaseFrom !== null && reel >= teaseFrom && stopped <= reel} cells={[0, 1, 2].map(row => screen[row * REELS + reel])} dim={wins.length > 0 || vaultLit}
+              special={symbol => symbol === VAULT || prizeOf(symbol) !== null}
               lit={row => { const i = row * REELS + reel; return litBy.get(i) ?? (taking === i ? '#fff3b0' : vaultLit && (screen[i] === VAULT || (prizeOf(screen[i]) !== null && !taken.includes(i))) ? '#ffd84a' : null); }}
               render={(symbol, size) => { const prize = prizeOf(symbol);
                 return <View style={{ width: size * .9, height: size * .9, alignItems: 'center', justifyContent: 'center' }}>
@@ -251,7 +253,7 @@ export function NativeMoneyMonsoon({ game, token, userId, initialBalance, onClos
                   {prize !== null && <Text numberOfLines={1} adjustsFontSizeToFit style={[l.prize, { fontSize: size * .2 }, prize >= 25 && { color: '#7a0a0a' }]}>{short(prize * (pending ? pending.stake : stake))}</Text>}
                 </View>; }} />)}
               <Paylines geometry={{ left: 0, top: 0, width: cell * 1.08, height: cell, gap: 4 }}
-                lines={drawn.map(line => ({ color: LINE_COLOURS[line.index % LINE_COLOURS.length], cells: line.cells.map(index => [index % REELS, Math.floor(index / REELS)] as [number, number]) }))} />
+                lines={drawn.map(line => ({ color: LINE_COLOURS[line.index % LINE_COLOURS.length], label: shown !== null ? lineLabel : undefined, cells: line.cells.map(index => [index % REELS, Math.floor(index / REELS)] as [number, number]) }))} />
             </View>}
           </LinearGradient>
         </MarqueeFrame>

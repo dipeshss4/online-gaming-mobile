@@ -74,6 +74,7 @@ export function NativeLuxuryLife({ game, token, userId, initialBalance, onClose,
   const [free, setFree] = useState<{ spin: number; of: number } | null>(null), [keysLit, setKeysLit] = useState(false);
   // Near-miss suspense: the reel the feature now hangs on (and every one after it) spins on, slower and glowing.
   const [teaseFrom, setTeaseFrom] = useState<number | null>(null);
+  const [lineLabel, setLineLabel] = useState('');
   const [banner, setBanner] = useState<string | null>(null), [meter, setMeter] = useState(0), [win, setWin] = useState<Win | null>(null);
   const [status, setStatus] = useState('DOUBLE WILDS DOUBLE EVERY WIN');
   const alive = useRef(true), lock = useRef(false), fast = useRef(false);
@@ -133,7 +134,7 @@ export function NativeLuxuryLife({ game, token, userId, initialBalance, onClose,
           const before = running;
           for (const line of found.slice(0, 6)) {
             if (!alive.current) return false;
-            setShown(line.index); running += line.pays * perLine * factor; setMeter(running);
+            setShown(line.index); setLineLabel(cash(line.pays * perLine * factor)); running += line.pays * perLine * factor; setMeter(running);
             setStatus(`LINE ${line.index + 1} · ${cash(line.pays * perLine * factor)}${factor > 1 ? ' (×3)' : ''}`); feel('select'); sound.play('reel-land');
             await wait(found.length > 3 ? 520 : 800);
           }
@@ -206,10 +207,11 @@ export function NativeLuxuryLife({ game, token, userId, initialBalance, onClose,
           <LinearGradient colors={['#3a1048', '#14061c']} style={l.cabinet}>
             <View style={l.reels}>{Array.from({ length: REELS }, (_, reel) => <SpinReel key={reel} index={reel} size={cell} width={cell * 1.08} reduced={reduced}
               strip={STRIP} spinning={busy && stopped <= reel} tease={busy && teaseFrom !== null && reel >= teaseFrom && stopped <= reel} cells={[0, 1, 2].map(row => screen[row * REELS + reel])} dim={wins.length > 0}
+              special={symbol => symbol === KEY || symbol === WILD}
               lit={row => litBy.get(row * REELS + reel) ?? (keysLit && screen[row * REELS + reel] === KEY ? '#ffd84a' : null)}
               render={(symbol, size) => <Image source={ART[symbol] ?? ART.COIN} style={{ width: size * .9, height: size * .9 }} resizeMode="contain" accessibilityLabel={symbol.toLowerCase()} />} />)}
               <Paylines geometry={{ left: 0, top: 0, width: cell * 1.08, height: cell, gap: 4 }}
-                lines={drawn.map(line => ({ color: LINE_COLOURS[line.index % LINE_COLOURS.length], cells: line.cells.map(index => [index % REELS, Math.floor(index / REELS)] as [number, number]) }))} />
+                lines={drawn.map(line => ({ color: LINE_COLOURS[line.index % LINE_COLOURS.length], label: shown !== null ? lineLabel : undefined, cells: line.cells.map(index => [index % REELS, Math.floor(index / REELS)] as [number, number]) }))} />
             </View>
           </LinearGradient>
         </MarqueeFrame>

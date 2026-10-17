@@ -201,7 +201,7 @@ export function NativeFireLink({ game, token, userId, initialBalance, onClose, o
                   {locked.has(i) && <Animated.View style={fresh.has(i) ? { transform: [{ scale: drop.interpolate({ inputRange: [0, 1], outputRange: [1.8, 1] }) }], opacity: drop } : undefined}><Cell cell={board[i]} size={size * .92} stake={stake} look={look} /></Animated.View>}
                 </View>; })}</View>
               : <SpinReel key={reel} index={reel} size={size} width={size * 1.2} reduced={reduced} strip={STRIP} spinning={busy && stopped <= reel} tease={busy && teaseFrom !== null && reel >= teaseFrom && stopped <= reel}
-                cells={Array.from({ length: ROWS }, (_, row) => board[row * REELS + reel])}
+                cells={Array.from({ length: ROWS }, (_, row) => board[row * REELS + reel])} special={cell => cell in BALLS || cell === 'WILD'}
                 lit={row => rows.includes(row) ? c.gold : null} dim={rows.length > 0}
                 render={(cell, cellSize) => <Cell cell={cell} size={cellSize * .86} stake={stake} look={look} />} />)}
           </View>

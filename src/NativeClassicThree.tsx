@@ -69,6 +69,7 @@ export function NativeClassicThree({ game, token, userId, initialBalance, onClos
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [reduced, setReduced] = useState(false);
   const [screen, setScreen] = useState<string[]>(() => Array.from({ length: CELLS }, (_, i) => strip[(i * 2) % strip.length]));
   const [stopped, setStopped] = useState(REELS), [wins, setWins] = useState<LineWin[]>([]), [shown, setShown] = useState<number | null>(null);
+  const [lineLabel, setLineLabel] = useState('');
   const [multiplier, setMultiplier] = useState(multipliers[0] ?? 1), [rolling, setRolling] = useState(false), [teasing, setTeasing] = useState(false);
   const [banner, setBanner] = useState<string | null>(null), [meter, setMeter] = useState(0), [win, setWin] = useState<Win | null>(null);
   const [status, setStatus] = useState(look.idle);
@@ -129,7 +130,7 @@ export function NativeClassicThree({ game, token, userId, initialBalance, onClos
           await wait(300); setWins(found);
           for (const line of found) {
             if (!alive.current) return false;
-            setShown(line.index); running += line.pays * perLine * (line.jackpot ? 1 : x); setMeter(running);
+            setShown(line.index); setLineLabel(cash(line.pays * perLine * (line.jackpot ? 1 : x))); running += line.pays * perLine * (line.jackpot ? 1 : x); setMeter(running);
             setStatus(`${line.label.toUpperCase()} · ${cash(line.pays * perLine)}${factor > 1 ? ` (×${factor})` : ''}`); feel('select'); sound.play('reel-land'); await wait(850);
           }
           setShown(null);
@@ -202,10 +203,11 @@ export function NativeClassicThree({ game, token, userId, initialBalance, onClos
           <LinearGradient colors={look.board} style={k.cabinet}>
             <View style={k.reels}>{Array.from({ length: REELS }, (_, reel) => <SpinReel key={reel} index={reel} size={cell} width={width} reduced={reduced}
               strip={strip} spinning={busy && stopped <= reel} cells={[0, 1, 2].map(row => screen[row * REELS + reel])} dim={wins.length > 0}
+              special={symbol => symbol === 'SCATTER' || wildOf(symbol) > 0}
               lit={row => lit.has(row * REELS + reel) ? c.gold : scattersLit && screen[row * REELS + reel] === 'SCATTER' ? '#ffd84a' : lines.length === 1 && row === 1 && !wins.length ? '#ffffff22' : null}
               render={(symbol, size) => symbolArt(symbol, size)} />)}
               <Paylines geometry={{ left: 0, top: 0, width, height: cell, gap: 4 }}
-                lines={drawn.map(line => ({ color: c.gold, cells: line.cells.map(index => [index % REELS, Math.floor(index / REELS)] as [number, number]) }))} />
+                lines={drawn.map(line => ({ color: c.gold, label: shown !== null ? lineLabel : undefined, cells: line.cells.map(index => [index % REELS, Math.floor(index / REELS)] as [number, number]) }))} />
             </View>
           </LinearGradient>
         </MarqueeFrame>
