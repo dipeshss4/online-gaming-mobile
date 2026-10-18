@@ -36,7 +36,7 @@ const LINE_COLORS = ['#ffd23f', '#ff3cac', '#22e1ff', '#2ee57a', '#ff7a1a', '#a4
 
 export const supportsVideoSlot = (game: Game) => game.engine?.layout === 'VIDEO_5X3';
 
-type LineWin = { line: number; symbol: string; count: number; pays: number; cells: number[] };
+type LineWin = { line: number; symbol: string; count: number; pays: number; cells: number[]; paid?: number };
 type Engine = NonNullable<Game['engine']>;
 
 function evaluate(screen: string[], engine: Engine) {
@@ -150,7 +150,7 @@ export function NativeVideoSlot({ game, token, userId, initialBalance, onClose, 
       await land(base, 700);
       const found = evaluate(base, engine);
       let total = found.pays * data.stake;
-      if (found.wins.length) { setWins(found.wins); setMeter(total); sound.play('reel-stop'); await play.pace.wait(1100); }
+      if (found.wins.length) { setWins(found.wins.map(w => ({ ...w, paid: w.pays * data.stake }))); setMeter(total); sound.play('reel-stop'); await play.pace.wait(1100); }
       // Three scatters: the free spins play out one screen at a time, every win doubled.
       if (spins.length && found.scatters >= SCATTERS_FOR_FEATURE && alive.current) {
         setScatterLit(true); feel('win'); sound.result(20);
@@ -163,7 +163,7 @@ export function NativeVideoSlot({ game, token, userId, initialBalance, onClose, 
           const free = evaluate(spins[index], engine);
           if (free.wins.length) {
             total += free.pays * FREE_SPIN_FACTOR * data.stake;
-            setWins(free.wins); setMeter(total); setFeature({ spin: index + 1, total, banner: false });
+            setWins(free.wins.map(w => ({ ...w, paid: w.pays * FREE_SPIN_FACTOR * data.stake }))); setMeter(total); setFeature({ spin: index + 1, total, banner: false });
             await play.pace.wait(900);
           } else await play.pace.wait(300);
         }
@@ -226,10 +226,11 @@ export function NativeVideoSlot({ game, token, userId, initialBalance, onClose, 
           <View style={v.reels}>{Array.from({ length: REELS }, (_, col) => <SpinReel key={col} index={col} size={cell} width={cell * 1.08} reduced={reduced}
             strip={reelSymbols.length ? reelSymbols : ['7']} spinning={busy && stopped <= col} tease={busy && teaseFrom !== null && col >= teaseFrom && stopped <= col}
             cells={[0, 1, 2].map(row => screen[row * REELS + col])} dim={wins.length > 0}
+            special={symbol => symbol === SCATTER || symbol === WILD}
             lit={row => { const index = row * REELS + col; return litBy.get(index) ?? (scatterLit && screen[index] === SCATTER ? '#22e1ff' : null); }}
             render={(symbol, size) => <VideoSymbol symbol={symbol} art={engine.art} size={size - 10} />} />)}
             <Paylines geometry={{ left: 0, top: 0, width: cell * 1.08, height: cell, gap: 4 }}
-              lines={busy && !wins.length ? [] : wins.map(found => ({ color: LINE_COLORS[found.line % LINE_COLORS.length], cells: found.cells.map(index => [index % REELS, Math.floor(index / REELS)] as [number, number]) }))} />
+              lines={busy && !wins.length ? [] : wins.map(found => ({ color: LINE_COLORS[found.line % LINE_COLORS.length], label: found.paid ? cash(found.paid) : undefined, cells: found.cells.map(index => [index % REELS, Math.floor(index / REELS)] as [number, number]) }))} />
           </View>
         </LinearGradient>
       </MarqueeFrame>;

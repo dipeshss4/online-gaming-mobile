@@ -10,7 +10,8 @@ import type { Win } from '../WinCelebration';
  * The big-win show, as the game rooms stage it, for wins of 10x the bet and more: the game dims, light rays spin up,
  * BIG WIN slams in in gold, and the amount rolls up while a fountain of coins sprays from the bottom of the screen.
  * The title climbs with the count, as the modern cabinets do it: passing 25x it slams again as MEGA WIN, 50x as EPIC
- * WIN and 100x as LEGENDARY WIN, each with its own colours and a heavier hit. The first tap jumps the count to the
+ * WIN and 100x as LEGENDARY WIN, each with its own colours and a heavier hit: the screen flashes white and shakes on
+ * every slam, and from MEGA WIN up coins also rain from the top. The first tap jumps the count to the
  * end, the second collects (or it closes itself a few seconds after the count). The amount is always the server's.
  */
 export const isBigWin = (win: Win | null) => !!win && win.multiplier >= 10;
@@ -32,9 +33,18 @@ export function BigWin({ win, onClose }: { win: Win | null; onClose?: () => void
   const [shown, setShown] = useState<Win | null>(null), [amount, setAmount] = useState(0), [counted, setCounted] = useState(false);
   const enter = useRef(new Animated.Value(0)).current, spin = useRef(new Animated.Value(0)).current;
   const slam = useRef(new Animated.Value(0)).current, roll = useRef(new Animated.Value(0)).current, fountain = useRef(new Animated.Value(0)).current;
-  const pulse = useRef(new Animated.Value(0)).current;
+  const pulse = useRef(new Animated.Value(0)).current, shake = useRef(new Animated.Value(0)).current, flash = useRef(new Animated.Value(0)).current;
+  const rain = useRef(new Animated.Value(0)).current;
   const coins = useRef(Array.from({ length: COINS }, (_, i) => ({ x: ((i * 37) % 100) / 100 - .5, lift: .55 + ((i * 53) % 40) / 100, delay: (i % 12) / 12, size: .06 + ((i * 7) % 4) / 100, turn: i % 2 ? 1 : -1 }))).current;
   const closing = useRef(false);
+  /** The hit of a slam: a white flash and a short, decaying shake. */
+  const hit = (strength: number) => {
+    if (reduced) return;
+    flash.setValue(.85 * strength);
+    Animated.timing(flash, { toValue: 0, duration: 420, easing: Easing.out(Easing.quad), useNativeDriver: true }).start();
+    shake.setValue(0);
+    Animated.timing(shake, { toValue: 1, duration: 520, easing: Easing.linear, useNativeDriver: true }).start();
+  };
 
   /** First tap: the count jumps to the end. Second tap: collect. */
   function tap() {
@@ -65,6 +75,7 @@ export function BigWin({ win, onClose }: { win: Win | null; onClose?: () => void
       if (reached.title !== lastTier && next.multiplier >= reached.at) {
         lastTier = reached.title; feel('heavy'); sound.play('coins');
         slam.setValue(.35); Animated.spring(slam, { toValue: 1, friction: 3, tension: 140, useNativeDriver: true }).start();
+        hit(1);
       }
       if (value >= 1) setCounted(true);
     });
@@ -76,17 +87,24 @@ export function BigWin({ win, onClose }: { win: Win | null; onClose?: () => void
     ]);
     const counting = Animated.timing(roll, { toValue: 1, duration: length, easing: Easing.out(Easing.quad), useNativeDriver: false });
     const spray = Animated.loop(Animated.timing(fountain, { toValue: 1, duration: 1600, easing: Easing.linear, useNativeDriver: true }));
-    rays.start(); beat.start(); show.start(); counting.start(); spray.start();
+    const pour = Animated.loop(Animated.timing(rain, { toValue: 1, duration: 2200, easing: Easing.linear, useNativeDriver: true }));
+    rays.start(); beat.start(); show.start(); counting.start(); spray.start(); pour.start();
+    const first = setTimeout(() => hit(.7), 220);
     const t = setTimeout(close, length + 2600);
-    return () => { clearTimeout(t); roll.removeListener(id); rays.stop(); beat.stop(); counting.stop(); spray.stop(); };
+    return () => { clearTimeout(t); clearTimeout(first); roll.removeListener(id); rays.stop(); beat.stop(); counting.stop(); spray.stop(); pour.stop(); };
   }, [win?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!shown) return null;
+  // The shake: a few quick swings that die away.
+  const jolt = (reach: number) => shake.interpolate({ inputRange: [0, .1, .25, .4, .55, .7, .85, 1], outputRange: [0, reach, -reach * .8, reach * .6, -reach * .4, reach * .25, -reach * .1, 0] });
   // The title shown is the tier the count has reached so far, not where it will end.
   const tier = tierAt(Math.min(shown.multiplier, amount / shown.stake)), title = Math.min(short * .16, width * .12) * (tier.title.length > 9 ? .8 : 1);
+  const raining = !reduced && amount / shown.stake >= TIERS[1].at;
   return <Animated.View style={[StyleSheet.absoluteFill, b.root, { opacity: enter }]}>
+    {/* The dim stays put while the show shakes over it. */}
+    <View pointerEvents="none" style={[StyleSheet.absoluteFill, b.dim]} />
+    <Animated.View style={[StyleSheet.absoluteFill, { transform: [{ translateX: jolt(short * .03) }, { translateY: jolt(short * .02) }] }]}>
     <Pressable style={StyleSheet.absoluteFill} onPress={tap} accessibilityRole="button" accessibilityLabel={`${tierAt(shown.multiplier).title}: ${shown.payout.toFixed(2)}. ${counted ? 'Tap to collect' : 'Tap to skip the count'}`}>
-      <View style={[StyleSheet.absoluteFill, b.dim]} />
       {/* Rays behind the title, turning. */}
       <Animated.View pointerEvents="none" style={[b.center, { transform: [{ rotate: spin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] }) }] }]}>
         {Array.from({ length: 12 }, (_, i) => <View key={i} style={[b.ray, { height: Math.max(width, height) * 1.4, transform: [{ rotate: `${i * 15}deg` }] }]}>
@@ -106,6 +124,17 @@ export function BigWin({ win, onClose }: { win: Win | null; onClose?: () => void
           <Text style={[b.coinText, { fontSize: Math.max(11, size * .55) }]}>$</Text>
         </Animated.View>;
       })}
+      {/* From MEGA WIN up, coins rain from the top as well. */}
+      {raining && coins.map((c, i) => {
+        const size = short * c.size * .8, t = Animated.modulo(Animated.add(rain, c.delay), 1);
+        return <Animated.View key={`rain${i}`} pointerEvents="none" style={[b.coin, { width: size, height: size, borderRadius: size, left: (c.x + .5) * width - size / 2, top: -size,
+          transform: [
+            { translateY: t.interpolate({ inputRange: [0, 1], outputRange: [0, height + size * 2] }) },
+            { rotateY: t.interpolate({ inputRange: [0, 1], outputRange: ['0deg', `${c.turn * 540}deg`] }) },
+          ] }]}>
+          <LinearGradient colors={['#fff4c0', '#ffc83a', '#b07a10']} style={[StyleSheet.absoluteFill, { borderRadius: size }]} />
+        </Animated.View>;
+      })}
       <View style={b.center} pointerEvents="none">
         <Animated.View style={{ alignItems: 'center', transform: [{ scale: Animated.multiply(slam.interpolate({ inputRange: [0, 1], outputRange: [2.6, 1] }), pulse.interpolate({ inputRange: [0, 1], outputRange: [1, 1.05] })) }], opacity: slam }}>
           <MetalText text={tier.title} size={title} metal={GOLD} />
@@ -115,8 +144,10 @@ export function BigWin({ win, onClose }: { win: Win | null; onClose?: () => void
           <Text style={b.under}>{shown.multiplier}× YOUR BET OF {shown.stake.toFixed(2)}</Text>
         </Animated.View>
       </View>
+      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: '#ffffff', opacity: flash }]} />
       <Text style={b.tap}>{counted ? 'TAP TO COLLECT' : 'TAP TO SKIP'}</Text>
     </Pressable>
+    </Animated.View>
   </Animated.View>;
 }
 
