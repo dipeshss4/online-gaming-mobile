@@ -20,8 +20,8 @@ export function MarqueeFrame({ colors, bulb = '#ffe9a0', excited = false, reduce
   }, [excited, reduced]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const measure = (e: LayoutChangeEvent) => { const { width, height } = e.nativeEvent.layout; if (Math.abs(width - box.w) > 1 || Math.abs(height - box.h) > 1) setBox({ w: width, h: height }); };
-  // Bulbs every ~22px along the bezel, in three phases so they appear to chase round.
-  const gap = 22, inset = 5, bulbs: { x: number; y: number; phase: number }[] = [];
+  // Bulbs every ~18px along the slim bezel, in three phases so they appear to chase round.
+  const gap = 18, inset = 3.5, bulbs: { x: number; y: number; phase: number }[] = [];
   if (box.w > 0) {
     const across = Math.max(2, Math.round((box.w - inset * 2) / gap)), down = Math.max(2, Math.round((box.h - inset * 2) / gap));
     let n = 0;
@@ -39,16 +39,17 @@ export function MarqueeFrame({ colors, bulb = '#ffe9a0', excited = false, reduce
     {/* The polish: light catching the top of the bezel, shadow under it. */}
     <LinearGradient pointerEvents="none" colors={['#ffffff70', '#ffffff00', '#00000000', '#00000066']} locations={[0, .35, .6, 1]} style={[StyleSheet.absoluteFill, f.polish]} />
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-      {bulbs.map((b, i) => <Animated.View key={i} style={[f.bulb, { left: b.x - 3.5, top: b.y - 3.5, backgroundColor: bulb, shadowColor: bulb, opacity: phaseOpacity(b.phase) }]} />)}
+      {bulbs.map((b, i) => <Animated.View key={i} style={[f.bulb, { left: b.x - 2.5, top: b.y - 2.5, backgroundColor: bulb, shadowColor: bulb, opacity: phaseOpacity(b.phase) }]} />)}
     </View>
     <View style={f.inner}>{children}</View>
   </View>;
 }
 
 const f = StyleSheet.create({
-  root: { padding: 12, borderRadius: 22, shadowColor: '#000', shadowOpacity: .7, shadowRadius: 14, shadowOffset: { width: 0, height: 6 }, elevation: 12 },
-  bezel: { borderRadius: 22, borderWidth: 2.5, borderColor: '#ffe58a' },
-  polish: { borderRadius: 22 },
-  bulb: { position: 'absolute', width: 7, height: 7, borderRadius: 4, shadowOpacity: 1, shadowRadius: 5, shadowOffset: { width: 0, height: 0 }, elevation: 2 },
-  inner: { borderRadius: 12, overflow: 'hidden', backgroundColor: '#05010c', padding: 2, borderWidth: 3, borderColor: '#2a1604' },
+  // A slim bezel, as the game rooms frame their reels: the reels get the room.
+  root: { padding: 7, borderRadius: 14, shadowColor: '#000', shadowOpacity: .7, shadowRadius: 12, shadowOffset: { width: 0, height: 5 }, elevation: 12 },
+  bezel: { borderRadius: 14, borderWidth: 2, borderColor: '#ffe58a' },
+  polish: { borderRadius: 14 },
+  bulb: { position: 'absolute', width: 5, height: 5, borderRadius: 3, shadowOpacity: 1, shadowRadius: 4, shadowOffset: { width: 0, height: 0 }, elevation: 2 },
+  inner: { borderRadius: 9, overflow: 'hidden', backgroundColor: '#05010c', padding: 1, borderWidth: 1.5, borderColor: '#2a1604' },
 });
