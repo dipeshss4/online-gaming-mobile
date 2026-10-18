@@ -26,6 +26,7 @@ const BY_KIND: Record<string, string[]> = {
   HEXA_KENO: ['Mark up to 8 hexes; 10 of 40 are drawn.', 'Every win spins the HEX SPINNER: x1, x2 or x5 your win.'],
   STARBALL_KENO: ['The 20th ball is the STARBALL: on your number, your win is 4x.', 'Mark 1 to 10 numbers; more picks, bigger prizes.'],
   CASH_5X3: ['CASH coins land on reels one to four, each with a prize.', 'The VAULT on reel five collects every coin on the screen.'],
+  WHEEL_5X3: ['Six or more WHEEL symbols spin the prize wheel, up to ×25.', 'Three TICKETs start 6 free games with a BIG symbol on reels 2-4.'],
   LINES_5X3: ['Fifteen lines pay left to right from the first reel.', 'Every DOUBLE wild in a win doubles it: two make it 4x.'],
   FIRE_LINK: ['Six or more fireballs start the Fire Link.', 'Fill all twenty cells for the GRAND: 1,000x your bet.'],
   // A game with its own words for a shared layout.

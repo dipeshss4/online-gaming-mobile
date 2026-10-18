@@ -82,6 +82,11 @@ const games = [
   { code: 'STARS_STRIPES_7S', name: "Stars & Stripes 7s", description: 'Classic reels.', minStake: 0.1, maxStake: 50, engineType: 'CLASSIC_3X3', featuredSymbol: '7',
     engine: { layout: 'CLASSIC_3X3', symbols: ['RED7', 'WHITE7', 'BLUE7', 'BAR3', 'BAR2', 'BAR1', 'BLANK'], payline: [], rules: ['Classic reels.'], lines: [[3, 4, 5]], paytable: [{ label: 'Red, white and blue 7s in order', pattern: ['RED7', 'WHITE7', 'BLUE7'], multiplier: 250 }, { label: 'Any three bars', pattern: ['BAR1|BAR2|BAR3', 'BAR1|BAR2|BAR3', 'BAR1|BAR2|BAR3'], multiplier: 5 }] },
     presentation: { badge: 'NEW · CLASSIC' } },
+  { code: 'CARNIVAL_WHEEL', name: "Carnival Wheel 7s", description: 'Prize wheel.', minStake: 0.4, maxStake: 20, engineType: 'WHEEL_5X3', featuredSymbol: '7',
+    engine: { layout: 'WHEEL_5X3', symbols: ['WILD', 'SEVEN', 'BAR3', 'BAR2', 'BAR1', 'CHERRY', 'DOLLAR', 'WHEEL', 'TICKET'], payline: [], rules: ['Prize wheel.'],
+      lines: Array.from({ length: 40 }, (_, i) => [[1, 1, 1, 1, 1], [0, 0, 0, 0, 0], [2, 2, 2, 2, 2], [0, 1, 2, 1, 0], [2, 1, 0, 1, 2]][i % 5].map((row, reel) => row * 5 + reel)),
+      art: { segments: '4,50,6,12.5,7.5,125,9,22.5,10,250,19,62.5,25' }, paytable: [] },
+    presentation: { badge: 'PRIZE WHEEL' } },
   { code: 'TEN_X_TRIPLE', name: "10x Triple", description: 'Classic reels.', minStake: 0.1, maxStake: 50, engineType: 'CLASSIC_3X3', featuredSymbol: '7',
     engine: { layout: 'CLASSIC_3X3', symbols: ['WILD10', 'WILD5', 'WILD3', 'WILD2', 'SEVEN', 'BELL', 'BAR3', 'BAR2', 'BAR1', 'BLANK', 'SCATTER'], payline: [], rules: ['Classic reels.'],
       lines: [[3, 4, 5], [0, 1, 2], [6, 7, 8], [0, 4, 8], [6, 4, 2]], art: { freeSpins: '7,7,7', freeMultiplier: '1', freeNote: '3 or more anywhere: 7 free spins, the middle reel all wilds' },
@@ -293,6 +298,14 @@ await page.route('**/api/**', async route => {
       const screen = ['COIN', 'COIN', 'COIN', 'JET', 'RING', 'YACHT', 'DOUBLE', 'YACHT', 'YACHT', 'YACHT', 'SILVER', 'GOLD', 'WATCH', 'LIMO', 'GOLD']
       return json({ requestId: body.requestId, betId: 'll1', gameCode: 'LUXURY_LIFE', symbols: screen, stake: body.stake,
         payout: 10.12, balance: 177.07, currency: 'USD', outcome: 'JACKPOT', multiplier: 67.47 })
+    }
+    if (path === '/api/games/CARNIVAL_WHEEL/play') {
+      // 7-7-7 across the middle, six WHEELs (x1 on 12.50), three TICKETs; free games: a BIG 7, a BIG MYSTERY (x2 on 4.00), then plain.
+      const base = ['SEVEN', 'WHEEL', 'TICKET', 'WHEEL', 'TICKET', 'SEVEN', 'SEVEN', 'SEVEN', 'WHEEL', 'CHERRY', 'TICKET', 'WHEEL', 'WHEEL', 'BAR1', 'WHEEL']
+      const free = (big, outer) => [`BIG:${big}`, ...Array.from({ length: 15 }, (_, i) => (i % 5 === 0 || i % 5 === 4) ? outer[Math.floor(i / 5)] : big)]
+      const symbols = [...base, 'WHEEL:1:3', 'FREE:6', ...free('SEVEN', ['SEVEN', 'CHERRY', 'BAR1']), ...free('MYSTERY', ['DOLLAR', 'CHERRY', 'BAR2']), 'WHEEL:2:0',
+        ...Array.from({ length: 4 }, () => free('DOLLAR', ['BAR1', 'CHERRY', 'WHEEL'])).flat()]
+      return json({ requestId: body.requestId, betId: 'cw1', gameCode: 'CARNIVAL_WHEEL', symbols, stake: body.stake, payout: Math.round(31.2 * body.stake * 100) / 100, balance: 160.5, currency: 'USD', outcome: 'JACKPOT', multiplier: 31.2 })
     }
     if (path === '/api/games/TEN_X_TRIPLE/play') {
       // 7, 10X, 7 across the middle (80), wilds alone on top (50, unmultiplied) and a 10X in both diagonals: 175 line bets, 35x.
@@ -815,6 +828,28 @@ await page.getByRole('button', { name: /Tap to skip the count/ }).click({ timeou
 await page.getByRole('button', { name: /Tap to collect/ }).click({ timeout: 8000 }).catch(() => {})
 await audit('43-stars-stripes-done')
 console.log('## stars & stripes  (red, white and blue in order, 250x, 25.00)')
+await page.getByLabel('Back to lobby').first().click()
+
+await page.getByRole('tab', { name: 'SLOTS' }).click()
+await page.getByLabel("Play Carnival Wheel 7s").first().click()
+await page.getByTestId('game-loading').waitFor({ state: 'detached', timeout: 15000 }).catch(() => {})
+await page.getByLabel('Spin').first().waitFor({ timeout: 15000 }).catch(() => findings.push("Carnival Wheel: the game did not open"))
+await audit('48-carnival')
+await page.getByRole('button', { name: 'Spin', exact: true }).click()
+await page.getByText(/^LINE \d+ · /).first().waitFor({ timeout: 15000 }).catch(() => findings.push("Carnival Wheel: no line win shown"))
+await page.screenshot({ path: `${OUT}/48-carnival-line.png` })
+await page.getByText(/YOU'VE WON A WHEEL SPIN/).first().waitFor({ timeout: 20000 }).catch(() => findings.push("Carnival Wheel: the wheel never started"))
+await page.waitForTimeout(4500)
+await page.screenshot({ path: `${OUT}/48-carnival-wheel.png` })
+await page.getByText(/YOU'VE WON 6 FREE GAMES/).first().waitFor({ timeout: 30000 }).catch(() => findings.push("Carnival Wheel: no free games"))
+await page.getByText(/^FREE GAME 1 OF 6/).first().waitFor({ timeout: 15000 }).catch(() => findings.push("Carnival Wheel: free game 1 never showed"))
+await page.waitForTimeout(2500)
+await page.screenshot({ path: `${OUT}/48-carnival-big.png` })
+await page.getByText('WIN 12.48').waitFor({ timeout: 90000 }).catch(() => findings.push("Carnival Wheel: the round never showed the server's 12.48"))
+await page.getByRole('button', { name: /Tap to skip the count/ }).click({ timeout: 8000 }).catch(() => {})
+await page.getByRole('button', { name: /Tap to collect/ }).click({ timeout: 8000 }).catch(() => {})
+await audit('48-carnival-done')
+console.log('## carnival wheel  (lines, the wheel x1, free games with a BIG 7 and a MYSTERY wheel x2, 12.48)')
 await page.getByLabel('Back to lobby').first().click()
 
 await page.getByRole('tab', { name: 'SLOTS' }).click()

@@ -415,6 +415,63 @@ def multiplier_plaque(label, colour):
     text(label, .9 if len(label) > 2 else 1.05, .05, .0, mat('PlaqueEdge', (.03, .01, .05), rough=.4), offset=.07, loc=(0, -.05, .14))
 
 GREEN_ENAMEL = (.0, .32, .08)
+
+# ---------------------------------------------------------------- Carnival Wheel 7s
+CARNIVAL_COLOURS = [(.75, .02, .05), (.95, .7, .05), (.02, .25, .7), (.85, .25, .0), (.45, .02, .55), (.02, .45, .2)]
+def prize_wheel(radius=1.0, segments=12, label=True):
+    """A carnival prize wheel: coloured wedges in a gold rim with bulbs, a gold hub; WHEEL across it when labelled."""
+    for i in range(segments):
+        a0, a1 = i * 2 * math.pi / segments, (i + 1) * 2 * math.pi / segments
+        pts = [(0, 0)] + [(radius * .9 * math.cos(a0 + (a1 - a0) * t / 6), radius * .9 * math.sin(a0 + (a1 - a0) * t / 6)) for t in range(7)]
+        prism(pts, .12, .06, mat('Wedge', CARNIVAL_COLOURS[i % len(CARNIVAL_COLOURS)], rough=.12, coat=1), .01)
+    bpy.ops.mesh.primitive_torus_add(major_radius=radius * .95, minor_radius=radius * .08, location=(0, 0, 0)); add(bpy.context.object, GOLD()); bpy.ops.object.shade_smooth()
+    for i in range(segments):
+        a = i * 2 * math.pi / segments + math.pi / segments
+        sphere((radius * .95 * math.cos(a), radius * .95 * math.sin(a), .08), (radius * .05,) * 3, mat('Bulb', (1, .95, .7), rough=.2, emission=(1, .85, .5), strength=2.5), 16)
+    bpy.ops.mesh.primitive_cylinder_add(vertices=64, radius=radius * .2, depth=.2, location=(0, 0, .08)); add(bpy.context.object, GOLD()); bpy.ops.object.shade_smooth()
+    if label:
+        rounded_box((radius * 2.1, radius * .52, .1), .08, mat('WheelPlate', (.08, .0, .12), rough=.2, coat=1), loc=(0, 0, .22))
+        text('WHEEL', radius * .46, .06, .015, mat('WheelGold', (1, .8, .3), rough=.18, coat=.6, emission=(1, .62, .12), strength=.3), loc=(0, -.02, .3))
+
+def carnival_ticket():
+    """An admit-one carnival ticket in red with gold edging, BONUS across it, held at a tilt."""
+    w, h = 2.2, 1.2
+    notch = [(math.cos(a) * .18, math.sin(a) * .18) for a in [i * math.pi / 8 for i in range(-4, 5)]]
+    pts = [(-w / 2, -h / 2), (w / 2, -h / 2)] + [(w / 2 - x, y) for x, y in notch] + [(w / 2, h / 2), (-w / 2, h / 2)] + [(-w / 2 + x, -y) for x, y in notch]
+    prism(pts, .16, .02, GOLD(), .03)
+    prism([(x * .9, y * .84) for x, y in pts], .08, .1, mat('TicketRed', (.7, .02, .04), rough=.12, coat=1), .02)
+    text('BONUS', .5, .07, .02, mat('TicketGold', (1, .82, .3), metallic=1, rough=.15, emission=(1, .6, .1), strength=.25), loc=(0, .05, .17))
+    text('ADMIT ONE', .16, .03, .0, GOLD(), loc=(0, -.38, .14))
+
+def mystery_box():
+    """A striped carnival gift box with a gold bow and a big question mark."""
+    rounded_box((1.7, 1.5, 1.2), .08, mat('BoxPurple', (.35, .02, .55), rough=.15, coat=1), loc=(0, -.15, 0))
+    rounded_box((.34, 1.54, 1.24), .03, PAINTED_GOLD(), loc=(0, -.15, 0))
+    rounded_box((1.74, .3, 1.24), .03, PAINTED_GOLD(), loc=(0, -.15, 0))
+    for side in (-1, 1):
+        bpy.ops.mesh.primitive_torus_add(major_radius=.3, minor_radius=.09, location=(side * .32, .78, .1), rotation=(math.radians(90), 0, math.radians(side * 30)))
+        add(bpy.context.object, PAINTED_GOLD()); bpy.ops.object.shade_smooth()
+    text('?', 1.15, .1, .03, mat('QuestionGold', (1, .9, .45), rough=.15, coat=.6, emission=(1, .75, .25), strength=.6), loc=(0, -.18, .7))
+
+def ringmaster_star():
+    """The WILD: a gold five-pointed showman's star with WILD in red across it."""
+    pts = [((1 if i % 2 == 0 else .45) * math.sin(i * math.pi / 5) * 1.15, (1 if i % 2 == 0 else .45) * math.cos(i * math.pi / 5) * 1.15) for i in range(10)]
+    prism(pts, .26, .08, PAINTED_GOLD(), .05)
+    prism([(x * .82, y * .82) for x, y in pts], .06, .12, mat('StarShine', (1, .82, .3), rough=.25, coat=.8, emission=(1, .6, .1), strength=.3), .02)
+    rounded_box((2.2, .6, .12), .1, mat('WildRed', (.65, .0, .03), rough=.1, coat=1), loc=(0, -.05, .14))
+    text('WILD', .52, .07, .02, mat('WildText', (1, .9, .55), rough=.15, coat=.6, emission=(1, .75, .3), strength=.35), loc=(0, -.07, .24))
+
+def green_dollar():
+    text('$', 2.4, .16, .05, mat('DollarGreen', (.02, .45, .08), rough=.08, coat=1, sss=.05), loc=(0, 0, .05))
+    text('$', 2.4, .1, .04, GOLD(), offset=.12, loc=(0, 0, -.1))
+
+CARNIVAL = {'WILD': ringmaster_star, 'SEVEN': lambda: colour_seven(RED_ENAMEL), 'BAR3': lambda: classic_bars(3, (.35, .02, .55)),
+            'BAR2': lambda: classic_bars(2, (.02, .2, .6)), 'BAR1': lambda: classic_bars(1, (.7, .02, .05)), 'CHERRY': cherry,
+            'DOLLAR': green_dollar, 'WHEEL': prize_wheel, 'TICKET': carnival_ticket, 'MYSTERY': mystery_box,
+            'HUB': lambda: prize_wheel(1.0, 12, False),
+            # The app's spinning wheel: thirteen wedges (the engine's segments, wedge i from i*360/13 degrees counter-clockwise
+            # from the right), no label; the app lays the prize values over it.
+            'DISC': lambda: prize_wheel(1.0, 13, False)}
 # Piazza 7s: green, white and red 7s, a green single bar, a white double bar and a red triple bar (no scatter).
 PIAZZA = {'GREEN7': lambda: colour_seven(GREEN_ENAMEL), 'WHITE7': lambda: colour_seven(WHITE_ENAMEL, SILVER_METAL),
           'RED7': lambda: colour_seven(RED_ENAMEL), 'BAR1': lambda: classic_bars(1, GREEN_ENAMEL),
@@ -426,7 +483,7 @@ TENX = {'WILD10': lambda: multiplier_plaque('10X', (.0, .45, .6)), 'WILD5': lamb
         'BAR2': lambda: classic_bars(2, (.03, .03, .05)), 'BAR1': lambda: classic_bars(1, (.03, .03, .05))}
 # Each classic game's FREE SPINS scatter: the star coin with its ribbon (Seven Stars' scatter).
 for builds in (STARS_STRIPES, DIAMOND, INFERNO, TENX): builds['SCATTER'] = video_scatter
-CLASSIC_SETS = {'SS': STARS_STRIPES, 'DW': DIAMOND, 'IJ': INFERNO, 'PZ': PIAZZA, 'TX': TENX}
+CLASSIC_SETS = {'SS': STARS_STRIPES, 'DW': DIAMOND, 'IJ': INFERNO, 'PZ': PIAZZA, 'TX': TENX, 'CW': CARNIVAL}
 
 
 # ---------------------------------------------------------------- the fish tables: bosses and seabeds
@@ -595,6 +652,9 @@ TILES = {
     'STARS_STRIPES_7S': dict(bg=((1, .9, .95), (.6, .05, .12), (.02, .03, .2)), name='STARS &\nSTRIPES 7s', font='titan', outline=(.02, .03, .2), sparkle=(1, 1, 1), rays=26, pieces=[
         (STARS_STRIPES['RED7'], (-1.85, 1.0, 0), 1.8, (0, 0, 10)), (STARS_STRIPES['WHITE7'], (0, 1.15, .3), 2.0, (0, 0, 0)), (STARS_STRIPES['BLUE7'], (1.85, 1.0, 0), 1.8, (0, 0, -10)),
         (star, (-2.6, 2.1, -.3), .9, (0, 0, 12)), (star, (2.6, 2.1, -.3), .9, (0, 0, -12))]),
+    'CARNIVAL_WHEEL': dict(bg=((1, .85, .4), (.7, .05, .12), (.08, .0, .1)), name='CARNIVAL\nWHEEL 7s', font='titan', outline=(.12, .0, .04), sparkle=(1, .9, .6), rays=28, pieces=[
+        (CARNIVAL['HUB'], (0, 1.2, .2), 2.3, (0, 0, 8)), (CARNIVAL['SEVEN'], (-2.05, .95, .4), 1.6, (0, 0, 12)), (CARNIVAL['TICKET'], (2.05, 1.0, .4), 1.5, (0, 0, -14)),
+        (CARNIVAL['MYSTERY'], (-2.6, 2.1, -.3), .9, (0, 0, 10))]),
     'PIAZZA_7S': dict(bg=((1, .95, .9), (.04, .42, .14), (.45, .02, .05)), name='PIAZZA\n7s', font='titan', outline=(.02, .12, .03), sparkle=(1, 1, .9), rays=26, pieces=[
         (PIAZZA['GREEN7'], (-1.85, 1.0, 0), 1.8, (0, 0, 10)), (PIAZZA['WHITE7'], (0, 1.15, .3), 2.0, (0, 0, 0)), (PIAZZA['RED7'], (1.85, 1.0, 0), 1.8, (0, 0, -10)),
         (PIAZZA['BAR3'], (-2.6, 2.1, -.3), .9, (0, 0, 12)), (PIAZZA['BAR1'], (2.6, 2.1, -.3), .9, (0, 0, -12))]),
