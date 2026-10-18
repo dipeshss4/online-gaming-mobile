@@ -82,6 +82,10 @@ const games = [
   { code: 'STARS_STRIPES_7S', name: "Stars & Stripes 7s", description: 'Classic reels.', minStake: 0.1, maxStake: 50, engineType: 'CLASSIC_3X3', featuredSymbol: '7',
     engine: { layout: 'CLASSIC_3X3', symbols: ['RED7', 'WHITE7', 'BLUE7', 'BAR3', 'BAR2', 'BAR1', 'BLANK'], payline: [], rules: ['Classic reels.'], lines: [[3, 4, 5]], paytable: [{ label: 'Red, white and blue 7s in order', pattern: ['RED7', 'WHITE7', 'BLUE7'], multiplier: 250 }, { label: 'Any three bars', pattern: ['BAR1|BAR2|BAR3', 'BAR1|BAR2|BAR3', 'BAR1|BAR2|BAR3'], multiplier: 5 }] },
     presentation: { badge: 'NEW · CLASSIC' } },
+  { code: 'DYNAMITE_VAULT', name: "Dynamite Vault", description: 'Vault.', minStake: 0.2, maxStake: 20, engineType: 'WAYS_5X4', featuredSymbol: '7',
+    engine: { layout: 'WAYS_5X4', symbols: ['GOLD', 'CROOK', 'TYCOON', 'DRILL', 'BAG', 'A', 'K', 'Q', 'J', '10', '9', 'WILD', 'DYNAMITE'], payline: [], rules: ['Vault.'], lines: [],
+      art: { MINI: '20', MINOR: '80', MAJOR: '200', GRAND: '1000' }, paytable: [] },
+    presentation: { badge: 'GRAND 1,000X' } },
   { code: 'CARNIVAL_WHEEL', name: "Carnival Wheel 7s", description: 'Prize wheel.', minStake: 0.4, maxStake: 20, engineType: 'WHEEL_5X3', featuredSymbol: '7',
     engine: { layout: 'WHEEL_5X3', symbols: ['WILD', 'SEVEN', 'BAR3', 'BAR2', 'BAR1', 'CHERRY', 'DOLLAR', 'WHEEL', 'TICKET'], payline: [], rules: ['Prize wheel.'],
       lines: Array.from({ length: 40 }, (_, i) => [[1, 1, 1, 1, 1], [0, 0, 0, 0, 0], [2, 2, 2, 2, 2], [0, 1, 2, 1, 0], [2, 1, 0, 1, 2]][i % 5].map((row, reel) => row * 5 + reel)),
@@ -298,6 +302,13 @@ await page.route('**/api/**', async route => {
       const screen = ['COIN', 'COIN', 'COIN', 'JET', 'RING', 'YACHT', 'DOUBLE', 'YACHT', 'YACHT', 'YACHT', 'SILVER', 'GOLD', 'WATCH', 'LIMO', 'GOLD']
       return json({ requestId: body.requestId, betId: 'll1', gameCode: 'LUXURY_LIFE', symbols: screen, stake: body.stake,
         payout: 10.12, balance: 177.07, currency: 'USD', outcome: 'JACKPOT', multiplier: 67.47 })
+    }
+    if (path === '/api/games/DYNAMITE_VAULT/play') {
+      // GOLD on reels 1-3 with a WILD, three DYNAMITE, then the vault: coins, a bronze safe, a silver one and a diamond MAJOR.
+      const base = ['GOLD', 'WILD', 'GOLD', 'K', 'DYNAMITE', 'A', 'Q', 'J', 'DYNAMITE', '9', 'DYNAMITE', 'K', 'BAG', 'Q', 'J', '10', 'A', 'DRILL', 'CROOK', 'TYCOON']
+      const symbols = [...base, 'VAULT:B,S,B,B,S', 'R:0,-,0.5,-,-', 'R:-,-,-,-,-', 'R:0,0,-,-,1', 'R:0.75,-,0,-,-', 'SAFE:0:B:3', 'NEXT:0:S', 'R:-,0,-,0,-', 'R:-,0.5,-,-,-',
+        'SAFE:1:S:6', 'NEXT:1:D', 'R:-,0,-,-,-', 'R:-,0,-,-,-', 'R:-,1.25,-,-,-', 'SAFE:1:D:200:MAJOR', 'NEXT:1:G', 'R:-,-,-,-,-', 'R:-,-,-,-,-', 'R:-,-,-,-,-']
+      return json({ requestId: body.requestId, betId: 'dv1', gameCode: 'DYNAMITE_VAULT', symbols, stake: body.stake, payout: Math.round(216.95 * body.stake * 100) / 100, balance: 200.5, currency: 'USD', outcome: 'JACKPOT', multiplier: 216.95 })
     }
     if (path === '/api/games/CARNIVAL_WHEEL/play') {
       // 7-7-7 across the middle, six WHEELs (x1 on 12.50), three TICKETs; free games: a BIG 7, a BIG MYSTERY (x2 on 4.00), then plain.
@@ -828,6 +839,26 @@ await page.getByRole('button', { name: /Tap to skip the count/ }).click({ timeou
 await page.getByRole('button', { name: /Tap to collect/ }).click({ timeout: 8000 }).catch(() => {})
 await audit('43-stars-stripes-done')
 console.log('## stars & stripes  (red, white and blue in order, 250x, 25.00)')
+await page.getByLabel('Back to lobby').first().click()
+
+await page.getByRole('tab', { name: 'SLOTS' }).click()
+await page.getByLabel("Play Dynamite Vault").first().click()
+await page.getByTestId('game-loading').waitFor({ state: 'detached', timeout: 15000 }).catch(() => {})
+await page.getByLabel('Spin').first().waitFor({ timeout: 15000 }).catch(() => findings.push("Dynamite Vault: the game did not open"))
+await audit('49-vault')
+await page.getByRole('button', { name: 'Spin', exact: true }).click()
+await page.getByText(/^3× GOLD · 1 WAY · /).first().waitFor({ timeout: 20000 }).catch(() => findings.push("Dynamite Vault: the GOLD way win never showed"))
+await page.screenshot({ path: `${OUT}/49-vault-ways.png` })
+await page.getByText(/THE VAULT IS OPEN/).first().waitFor({ timeout: 20000 }).catch(() => findings.push("Dynamite Vault: the vault never opened"))
+await page.waitForTimeout(7000)
+await audit('49-vault-respins')
+await page.getByText(/MAJOR JACKPOT/).first().waitFor({ timeout: 60000 }).catch(() => findings.push("Dynamite Vault: the MAJOR jackpot never showed"))
+await page.screenshot({ path: `${OUT}/49-vault-jackpot.png` })
+await page.getByText('WIN 43.39').waitFor({ timeout: 60000 }).catch(() => findings.push("Dynamite Vault: the round never showed the server's 43.39"))
+await page.getByRole('button', { name: /Tap to skip the count/ }).click({ timeout: 8000 }).catch(() => {})
+await page.getByRole('button', { name: /Tap to collect/ }).click({ timeout: 8000 }).catch(() => {})
+await audit('49-vault-done')
+console.log('## dynamite vault  (ways, three dynamite, the vault: safes, a MAJOR jackpot, 43.39)')
 await page.getByLabel('Back to lobby').first().click()
 
 await page.getByRole('tab', { name: 'SLOTS' }).click()

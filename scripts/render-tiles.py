@@ -416,6 +416,110 @@ def multiplier_plaque(label, colour):
 
 GREEN_ENAMEL = (.0, .32, .08)
 
+# ---------------------------------------------------------------- Dynamite Vault
+STEEL = lambda: mat('Steel', (.55, .57, .6), metallic=1, rough=.22)
+def dynamite_bundle():
+    """Three red sticks taped together, a lit fuse curling off the top with a hot spark."""
+    for x, z in ((-.42, 0), (.42, 0), (0, .22)):
+        bpy.ops.mesh.primitive_cylinder_add(vertices=48, radius=.34, depth=2.2, location=(x, 0, z), rotation=(math.radians(90), 0, 0)); stick = bpy.context.object
+        b = stick.modifiers.new('Bevel', 'BEVEL'); b.width = .06; b.segments = 4; bpy.ops.object.shade_smooth()
+        add(stick, mat('DynRed', (.62, .02, .02), rough=.35, coat=.4))
+    for y in (-.55, .55):
+        bpy.ops.mesh.primitive_cylinder_add(vertices=48, radius=.86, depth=.22, location=(0, y, .1), rotation=(math.radians(90), 0, 0)); band = bpy.context.object
+        band.scale = (1.0, .66, 1); bpy.ops.object.shade_smooth()
+        add(band, mat('Tape', (.04, .04, .05), rough=.6))
+    tube([(0, 1.1, .22), (.15, 1.5, .4), (-.2, 1.85, .55), (.1, 2.15, .6)], .05, mat('Fuse', (.25, .18, .08), rough=.8))
+    sphere((.1, 2.2, .6), (.16, .16, .16), mat('Spark', (1, .8, .3), emission=(1, .6, .15), strength=12), 24)
+    rounded_box((.55, 1.2, .08), .06, mat('DynLabel', (.95, .85, .55), rough=.5), loc=(0, 0, .58))
+    text('TNT', .3, .04, .0, mat('DynInk', (.5, .0, .0), rough=.5), loc=(0, -.02, .63)); bpy.context.object.rotation_euler = (0, 0, math.radians(90))
+
+def money_bag():
+    """A canvas money bag tied at the neck, a green $ on it."""
+    bag = lathe([(0, -1.05), (.62, -1.0), (.98, -.6), (1.02, -.1), (.8, .35), (.38, .62), (.3, .72), (.46, .95), (.2, 1.08), (0, 1.1)], mat('Canvas', (.26, .17, .07), rough=.75, bump=.2, bump_scale=30), thickness=.05)
+    bag.rotation_euler = (math.radians(-90), 0, 0)
+    bpy.ops.mesh.primitive_torus_add(major_radius=.33, minor_radius=.07, location=(0, .7, 0), rotation=(math.radians(90), 0, 0)); add(bpy.context.object, mat('Rope', (.35, .25, .1), rough=.8))
+    text('$', 1.0, .06, .02, mat('BagInk', (.02, .38, .08), rough=.4), loc=(0, -.25, .98))
+
+def robber_mask():
+    """A black robber's eye mask with its tie tails."""
+    pts = [(-1.25, .1), (-1.1, .45), (-.55, .5), (0, .32), (.55, .5), (1.1, .45), (1.25, .1), (1.05, -.35), (.5, -.42), (.12, -.2), (-.12, -.2), (-.5, -.42), (-1.05, -.35)]
+    prism(pts, .18, .08, mat('Mask', (.03, .03, .04), rough=.35, coat=.5), .04)
+    for x in (-.55, .55):
+        bpy.ops.mesh.primitive_torus_add(major_radius=.24, minor_radius=.05, location=(x, .02, .1)); o = bpy.context.object; o.scale = (1.25, .8, 1); add(o, mat('MaskRim', (.75, .05, .05), rough=.3))
+        bpy.ops.mesh.primitive_cylinder_add(vertices=48, radius=.22, depth=.02, location=(x, .02, .09)); o = bpy.context.object; o.scale = (1.25, .8, 1); add(o, mat('MaskEye', (.95, .95, .97), rough=.3))
+        sphere((x + .04, .0, .12), (.1, .1, .05), mat('Pupil', (.02, .02, .03), rough=.2), 24)
+    tube([(-1.22, .1, .0), (-1.55, -.2, -.1), (-1.6, -.75, -.05)], .07, mat('Mask', (.03, .03, .04), rough=.35))
+    tube([(1.22, .1, .0), (1.5, -.3, -.1), (1.35, -.85, -.05)], .07, mat('Mask', (.03, .03, .04), rough=.35))
+
+def top_hat():
+    """A banker's black silk top hat with a gold band and a monocle on a chain."""
+    bpy.ops.mesh.primitive_cylinder_add(vertices=64, radius=1.15, depth=.1, location=(0, -.72, 0)); brim = bpy.context.object; brim.rotation_euler = (math.radians(-75), 0, 0)
+    b = brim.modifiers.new('Bevel', 'BEVEL'); b.width = .04; b.segments = 3; bpy.ops.object.shade_smooth(); add(brim, mat('Silk', (.03, .03, .05), rough=.25, coat=.8))
+    crown = lathe([(0, -.7), (.7, -.7), (.72, .9), (.0, .9)], mat('Silk', (.03, .03, .05), rough=.25, coat=.8), thickness=.04)
+    crown.rotation_euler = (math.radians(-90), 0, 0)
+    bpy.ops.mesh.primitive_cylinder_add(vertices=64, radius=.735, depth=.3, location=(0, -.45, 0)); band = bpy.context.object; band.rotation_euler = (math.radians(90), 0, 0)
+    bpy.ops.object.shade_smooth(); add(band, GOLD())
+    bpy.ops.mesh.primitive_torus_add(major_radius=.32, minor_radius=.05, location=(.75, -.7, .55)); add(bpy.context.object, GOLD())
+    bpy.ops.mesh.primitive_cylinder_add(vertices=48, radius=.3, depth=.02, location=(.75, -.7, .55)); add(bpy.context.object, mat('Glass', (.85, .95, 1), rough=.02, coat=1))
+
+def power_drill():
+    """A safecracker's drill: orange body, black grip, a steel bit."""
+    rounded_box((1.7, .62, .62), .2, mat('DrillBody', (.95, .42, .02), rough=.3, coat=.6), loc=(0, .35, 0))
+    rounded_box((.5, 1.3, .5), .18, mat('Grip', (.05, .05, .06), rough=.6), loc=(-.35, -.45, 0))
+    rounded_box((.8, .32, .56), .1, mat('Battery', (.05, .05, .06), rough=.5), loc=(-.35, -1.15, 0))
+    bpy.ops.mesh.primitive_cylinder_add(vertices=32, radius=.22, depth=.35, location=(1.0, .35, 0), rotation=(0, math.radians(90), 0)); add(bpy.context.object, mat('Chuck', (.05, .05, .06), rough=.4))
+    bpy.ops.mesh.primitive_cone_add(vertices=24, radius1=.08, radius2=.01, depth=1.0, location=(1.65, .35, 0), rotation=(0, math.radians(90), 0)); add(bpy.context.object, STEEL())
+
+def gold_stack():
+    """Stacked gold bars with a band of cash."""
+    for loc in ((-.6, -.45, 0), (.6, -.45, 0), (0, .15, .1)): bar_ingot(loc, GOLD())
+    rounded_box((1.5, .7, .1), .03, mat('Cash', (.35, .62, .35), rough=.6), loc=(0, .9, .35))
+    rounded_box((.3, .72, .12), .02, mat('CashBand', (.95, .85, .55), rough=.5), loc=(0, .9, .36))
+
+def card_rank(label, colour):
+    text(label, 2.2 if len(label) == 1 else 1.7, .16, .05, mat('RankEnamel', colour, rough=.08, coat=1, sss=.05), loc=(0, 0, .05))
+    text(label, 2.2 if len(label) == 1 else 1.7, .1, .04, GOLD(), offset=.11, loc=(0, 0, -.1))
+
+def vault_wild():
+    """The WILD: a round steel vault door with its spoked handle, WILD across it in red."""
+    bpy.ops.mesh.primitive_cylinder_add(vertices=96, radius=1.15, depth=.3, location=(0, 0, -.1)); door = bpy.context.object
+    b = door.modifiers.new('Bevel', 'BEVEL'); b.width = .06; b.segments = 4; bpy.ops.object.shade_smooth(); add(door, STEEL())
+    bpy.ops.mesh.primitive_torus_add(major_radius=1.0, minor_radius=.05, location=(0, 0, .06)); add(bpy.context.object, GOLD())
+    for i in range(12):
+        a = i * math.pi / 6; sphere((math.cos(a) * .86, math.sin(a) * .86, .07), (.06, .06, .06), GOLD(), 16)
+    for i in range(3):
+        a = i * math.pi / 3
+        rounded_box((1.3, .1, .1), .04, STEEL(), loc=(0, 0, .2)); o = bpy.context.object; o.rotation_euler = (0, 0, a)
+    rounded_box((2.2, .6, .12), .1, mat('WildRed', (.65, .0, .03), rough=.1, coat=1), loc=(0, -.05, .32))
+    text('WILD', .52, .07, .02, mat('WildText', (1, .9, .55), rough=.15, coat=.6, emission=(1, .75, .3), strength=.35), loc=(0, -.07, .42))
+
+SAFE_LOOK = {'B': ((.55, .28, .1), (.75, .45, .2)), 'S': ((.72, .74, .78), (.9, .92, .95)), 'G': ((1, .68, .18), (1, .82, .4)), 'D': ((.05, .45, .7), (.2, .75, .95))}
+def vault_safe(tier):
+    """A strongbox: body in its metal, a round dial and a handle; diamond safes are cut crystal."""
+    body, trim = SAFE_LOOK[tier]
+    metal = mat('SafeBody' + tier, body, metallic=1, rough=.25, coat=.4) if tier != 'D' else mat('SafeBodyD', (.05, .45, .7), rough=.05, coat=1, emission=(.1, .6, 1), strength=.15)
+    rounded_box((2.0, 1.8, 1.2), .14, metal, loc=(0, 0, -.3))
+    rounded_box((1.7, 1.5, .1), .08, mat('SafeDoor' + tier, trim, metallic=1 if tier != 'D' else 0, rough=.18), loc=(0, 0, .33))
+    bpy.ops.mesh.primitive_cylinder_add(vertices=64, radius=.38, depth=.16, location=(-.3, .1, .45)); bpy.ops.object.shade_smooth(); add(bpy.context.object, mat('Dial', (.08, .08, .1), metallic=1, rough=.3))
+    for i in range(12):
+        a = i * math.pi / 6; sphere((-.3 + math.cos(a) * .3, .1 + math.sin(a) * .3, .54), (.025, .025, .02), GOLD(), 8)
+    rounded_box((.12, .7, .14), .05, mat('Handle', (.08, .08, .1), metallic=1, rough=.3), loc=(.55, .1, .48))
+    for x in (-.8, .8):
+        for y in (-.7, .7): sphere((x, y, .4), (.06, .06, .04), GOLD(), 12)
+
+def rock_cell():
+    """A lump of rock: the vault's dirt, blasted away a cell at a time."""
+    bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=3, radius=1.0, location=(0, 0, 0)); o = bpy.context.object; o.scale = (1.15, .85, .7)
+    d = o.modifiers.new('Rough', 'DISPLACE'); tex = bpy.data.textures.new('RockTex', 'CLOUDS'); tex.noise_scale = .5; d.texture = tex; d.strength = .25
+    bpy.ops.object.shade_smooth(); add(o, mat('Rock', (.05, .045, .04), rough=.9, bump=.4, bump_scale=12))
+    for x, y in ((-.5, .35), (.45, -.2), (.1, .45)): sphere((x, y, .55), (.18, .14, .1), mat('Pebble', (.09, .08, .07), rough=.9), 12)
+
+DYNAMITE_VAULT = {'GOLD': gold_stack, 'CROOK': robber_mask, 'TYCOON': top_hat, 'DRILL': power_drill, 'BAG': money_bag,
+    'A': lambda: card_rank('A', (.7, .02, .05)), 'K': lambda: card_rank('K', (.02, .2, .6)), 'Q': lambda: card_rank('Q', (.35, .02, .55)),
+    'J': lambda: card_rank('J', (.0, .4, .12)), '10': lambda: card_rank('10', (.75, .35, .0)), '9': lambda: card_rank('9', (.02, .45, .5)),
+    'WILD': vault_wild, 'DYNAMITE': dynamite_bundle, 'SAFE_B': lambda: vault_safe('B'), 'SAFE_S': lambda: vault_safe('S'),
+    'SAFE_G': lambda: vault_safe('G'), 'SAFE_D': lambda: vault_safe('D'), 'ROCK': rock_cell, 'COIN': lux_coin}
+
 # ---------------------------------------------------------------- Carnival Wheel 7s
 CARNIVAL_COLOURS = [(.75, .02, .05), (.95, .7, .05), (.02, .25, .7), (.85, .25, .0), (.45, .02, .55), (.02, .45, .2)]
 def prize_wheel(radius=1.0, segments=12, label=True):
@@ -483,7 +587,7 @@ TENX = {'WILD10': lambda: multiplier_plaque('10X', (.0, .45, .6)), 'WILD5': lamb
         'BAR2': lambda: classic_bars(2, (.03, .03, .05)), 'BAR1': lambda: classic_bars(1, (.03, .03, .05))}
 # Each classic game's FREE SPINS scatter: the star coin with its ribbon (Seven Stars' scatter).
 for builds in (STARS_STRIPES, DIAMOND, INFERNO, TENX): builds['SCATTER'] = video_scatter
-CLASSIC_SETS = {'SS': STARS_STRIPES, 'DW': DIAMOND, 'IJ': INFERNO, 'PZ': PIAZZA, 'TX': TENX, 'CW': CARNIVAL}
+CLASSIC_SETS = {'SS': STARS_STRIPES, 'DW': DIAMOND, 'IJ': INFERNO, 'PZ': PIAZZA, 'TX': TENX, 'CW': CARNIVAL, 'DV': DYNAMITE_VAULT}
 
 
 # ---------------------------------------------------------------- the fish tables: bosses and seabeds
@@ -652,6 +756,9 @@ TILES = {
     'STARS_STRIPES_7S': dict(bg=((1, .9, .95), (.6, .05, .12), (.02, .03, .2)), name='STARS &\nSTRIPES 7s', font='titan', outline=(.02, .03, .2), sparkle=(1, 1, 1), rays=26, pieces=[
         (STARS_STRIPES['RED7'], (-1.85, 1.0, 0), 1.8, (0, 0, 10)), (STARS_STRIPES['WHITE7'], (0, 1.15, .3), 2.0, (0, 0, 0)), (STARS_STRIPES['BLUE7'], (1.85, 1.0, 0), 1.8, (0, 0, -10)),
         (star, (-2.6, 2.1, -.3), .9, (0, 0, 12)), (star, (2.6, 2.1, -.3), .9, (0, 0, -12))]),
+    'DYNAMITE_VAULT': dict(bg=((1, .8, .35), (.55, .25, .05), (.08, .03, .0)), name='DYNAMITE\nVAULT', font='titan', outline=(.12, .03, .0), sparkle=(1, .85, .5), rays=26, pieces=[
+        (DYNAMITE_VAULT['SAFE_G'], (0, 1.15, .2), 2.1, (0, 0, 0)), (DYNAMITE_VAULT['DYNAMITE'], (-2.05, 1.0, .4), 1.7, (0, 0, 28)), (DYNAMITE_VAULT['GOLD'], (2.05, .95, .4), 1.6, (0, 0, -10)),
+        (DYNAMITE_VAULT['SAFE_D'], (-2.6, 2.15, -.3), .9, (0, 0, 10))]),
     'CARNIVAL_WHEEL': dict(bg=((1, .85, .4), (.7, .05, .12), (.08, .0, .1)), name='CARNIVAL\nWHEEL 7s', font='titan', outline=(.12, .0, .04), sparkle=(1, .9, .6), rays=28, pieces=[
         (CARNIVAL['HUB'], (0, 1.2, .2), 2.3, (0, 0, 8)), (CARNIVAL['SEVEN'], (-2.05, .95, .4), 1.6, (0, 0, 12)), (CARNIVAL['TICKET'], (2.05, 1.0, .4), 1.5, (0, 0, -14)),
         (CARNIVAL['MYSTERY'], (-2.6, 2.1, -.3), .9, (0, 0, 10))]),

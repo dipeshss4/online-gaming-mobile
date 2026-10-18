@@ -116,6 +116,7 @@ export function themeOf(game: Game): GameTheme {
   if (game.code === 'PIAZZA_7S') return { background: ['#0c6a2c', '#5a0a10', '#1a0204'], frame: '#ffffff', accent: '#ffe58a', reels: '#e9e5dc', mood: 'sparkle' };
   if (game.code === 'INFERNO_JACKPOT') return { background: ['#5a1206', '#250402', '#0e0101'], frame: '#ff8a2a', accent: '#ffd23f', reels: '#120201', mood: 'embers' };
   if (layout === 'CASH_5X3') return { background: ['#0a4a36', '#04201a', '#020c0a'], frame: '#f2c14a', accent: '#ffe58a', reels: '#04201a', mood: 'sparkle' };
+  if (layout === 'WAYS_5X4') return { background: ['#5a3a10', '#2a1606', '#0e0602'], frame: '#e8b04a', accent: '#ffd84a', reels: '#efe4c8', mood: 'sparkle' };
   if (layout === 'WHEEL_5X3') return { background: ['#6a0a14', '#2a0408', '#0e0103'], frame: '#ffd23f', accent: '#ffe58a', reels: '#14020a', mood: 'sparkle' };
   if (layout === 'LINES_5X3') return { background: ['#4a0a4a', '#1e0628', '#0a0310'], frame: '#e8c45a', accent: '#ffe58a', reels: '#14061c', mood: 'sparkle' };
   if (layout === 'FIRE_LINK') return { background: ['#5a1206', '#250402', '#0e0101'], frame: '#ff8a2a', accent: '#ffd23f', reels: '#120201', mood: 'embers' };
