@@ -82,6 +82,14 @@ const games = [
   { code: 'STARS_STRIPES_7S', name: "Stars & Stripes 7s", description: 'Classic reels.', minStake: 0.1, maxStake: 50, engineType: 'CLASSIC_3X3', featuredSymbol: '7',
     engine: { layout: 'CLASSIC_3X3', symbols: ['RED7', 'WHITE7', 'BLUE7', 'BAR3', 'BAR2', 'BAR1', 'BLANK'], payline: [], rules: ['Classic reels.'], lines: [[3, 4, 5]], paytable: [{ label: 'Red, white and blue 7s in order', pattern: ['RED7', 'WHITE7', 'BLUE7'], multiplier: 250 }, { label: 'Any three bars', pattern: ['BAR1|BAR2|BAR3', 'BAR1|BAR2|BAR3', 'BAR1|BAR2|BAR3'], multiplier: 5 }] },
     presentation: { badge: 'NEW · CLASSIC' } },
+  { code: 'TEN_X_TRIPLE', name: "10x Triple", description: 'Classic reels.', minStake: 0.1, maxStake: 50, engineType: 'CLASSIC_3X3', featuredSymbol: '7',
+    engine: { layout: 'CLASSIC_3X3', symbols: ['WILD10', 'WILD5', 'WILD3', 'WILD2', 'SEVEN', 'BELL', 'BAR3', 'BAR2', 'BAR1', 'BLANK', 'SCATTER'], payline: [], rules: ['Classic reels.'],
+      lines: [[3, 4, 5], [0, 1, 2], [6, 7, 8], [0, 4, 8], [6, 4, 2]], art: { freeSpins: '7,7,7', freeMultiplier: '1', freeNote: '3 or more anywhere: 7 free spins, the middle reel all wilds' },
+      paytable: [{ label: 'Three 10X wilds: grand jackpot', pattern: ['WILD10', 'WILD10', 'WILD10'], multiplier: 1000 },
+        ...[0, 1, 2].map(at => ({ label: 'Mixed wilds, 10X the highest', pattern: [0, 1, 2].map(i => i === at ? 'WILD10' : 'WILD2|WILD3|WILD5|WILD10'), multiplier: 50 })),
+        { label: 'Three 7s', pattern: ['SEVEN', 'SEVEN', 'SEVEN'], multiplier: 8 }, { label: 'Three double bars', pattern: ['BAR2', 'BAR2', 'BAR2'], multiplier: 1 },
+        { label: 'Three single bars', pattern: ['BAR1', 'BAR1', 'BAR1'], multiplier: 0.5 }] },
+    presentation: { badge: 'TRIPLE PAY' } },
   { code: 'PIAZZA_7S', name: "Piazza 7s", description: 'Classic reels.', minStake: 0.1, maxStake: 50, engineType: 'CLASSIC_3X3', featuredSymbol: '7',
     engine: { layout: 'CLASSIC_3X3', symbols: ['GREEN7', 'WHITE7', 'RED7', 'BAR1', 'BAR2', 'BAR3', 'BLANK'], payline: [], rules: ['Classic reels.'], lines: [[3, 4, 5]], paytable: [{ label: 'Green, white and red 7s in order', pattern: ['GREEN7', 'WHITE7', 'RED7'], multiplier: 2500 }, { label: 'Any three 7s', pattern: ['GREEN7|WHITE7|RED7', 'GREEN7|WHITE7|RED7', 'GREEN7|WHITE7|RED7'], multiplier: 80 }, { label: 'Any green, any white, any red in order', pattern: ['GREEN7|BAR1', 'WHITE7|BAR2', 'RED7|BAR3'], multiplier: 20 }, { label: 'Any three bars', pattern: ['BAR1|BAR2|BAR3', 'BAR1|BAR2|BAR3', 'BAR1|BAR2|BAR3'], multiplier: 5 }, { label: 'Three blanks', pattern: ['BLANK', 'BLANK', 'BLANK'], multiplier: 1 }] },
     presentation: { badge: 'NEW · CLASSIC' } },
@@ -285,6 +293,11 @@ await page.route('**/api/**', async route => {
       const screen = ['COIN', 'COIN', 'COIN', 'JET', 'RING', 'YACHT', 'DOUBLE', 'YACHT', 'YACHT', 'YACHT', 'SILVER', 'GOLD', 'WATCH', 'LIMO', 'GOLD']
       return json({ requestId: body.requestId, betId: 'll1', gameCode: 'LUXURY_LIFE', symbols: screen, stake: body.stake,
         payout: 10.12, balance: 177.07, currency: 'USD', outcome: 'JACKPOT', multiplier: 67.47 })
+    }
+    if (path === '/api/games/TEN_X_TRIPLE/play') {
+      // 7, 10X, 7 across the middle (80), wilds alone on top (50, unmultiplied) and a 10X in both diagonals: 175 line bets, 35x.
+      return json({ requestId: body.requestId, betId: 'tx1', gameCode: 'TEN_X_TRIPLE', symbols: ['WILD2', 'WILD10', 'WILD5', 'SEVEN', 'WILD10', 'SEVEN', 'BAR1', 'BLANK', 'BAR2'], stake: body.stake,
+        payout: Math.round(35 * body.stake * 100) / 100, balance: 150.5, currency: 'USD', outcome: 'JACKPOT', multiplier: 35 })
     }
     if (path === '/api/games/PIAZZA_7S/play') {
       // Green, white and red in order (a green 7, a double bar, a red 7): the colours in order, 20x.
@@ -802,6 +815,22 @@ await page.getByRole('button', { name: /Tap to skip the count/ }).click({ timeou
 await page.getByRole('button', { name: /Tap to collect/ }).click({ timeout: 8000 }).catch(() => {})
 await audit('43-stars-stripes-done')
 console.log('## stars & stripes  (red, white and blue in order, 250x, 25.00)')
+await page.getByLabel('Back to lobby').first().click()
+
+await page.getByRole('tab', { name: 'SLOTS' }).click()
+await page.getByLabel("Play 10x Triple").first().click()
+await page.getByTestId('game-loading').waitFor({ state: 'detached', timeout: 15000 }).catch(() => {})
+await page.getByLabel('Spin').first().waitFor({ timeout: 15000 }).catch(() => findings.push("10x Triple: the game did not open"))
+await audit('47-ten-x')
+await page.getByRole('button', { name: 'Spin', exact: true }).click()
+await page.getByText(/^THREE 7S · 1\.60/).first().waitFor({ timeout: 15000 }).catch(() => findings.push("10x Triple: a 10X did not multiply three 7s to 1.60"))
+await page.getByText(/^MIXED WILDS, 10X THE HIGHEST · 1\.00/).first().waitFor({ timeout: 15000 }).catch(() => findings.push("10x Triple: wilds alone did not pay 1.00 unmultiplied"))
+await page.screenshot({ path: `${OUT}/47-ten-x-line.png` })
+await page.getByText('WIN 3.50').waitFor({ timeout: 20000 }).catch(() => findings.push("10x Triple: the round never showed the server's 3.50"))
+await page.getByRole('button', { name: /Tap to skip the count/ }).click({ timeout: 8000 }).catch(() => {})
+await page.getByRole('button', { name: /Tap to collect/ }).click({ timeout: 8000 }).catch(() => {})
+await audit('47-ten-x-done')
+console.log('## 10x triple  (wilds multiply, wilds alone pay their own table, 35x, 3.50)')
 await page.getByLabel('Back to lobby').first().click()
 
 await page.getByRole('tab', { name: 'SLOTS' }).click()

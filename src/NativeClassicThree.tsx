@@ -32,6 +32,7 @@ const ART: Record<string, Record<string, number>> = {
     WILD3: require('../assets/diamond-wilds/WILD3.png'), WILD5: require('../assets/diamond-wilds/WILD5.png') },
   INFERNO_JACKPOT: { SCATTER: require('../assets/inferno/SCATTER.png'), JACKPOT: require('../assets/inferno/JACKPOT.png'), FIRE7: require('../assets/inferno/FIRE7.png'), SEVEN: require('../assets/inferno/SEVEN.png'),
     BAR1: require('../assets/inferno/BAR1.png'), BAR2: require('../assets/inferno/BAR2.png'), BAR3: require('../assets/inferno/BAR3.png') },
+  TEN_X_TRIPLE: { WILD10: require('../assets/ten-x-triple/WILD10.png'), WILD5: require('../assets/ten-x-triple/WILD5.png'), WILD3: require('../assets/ten-x-triple/WILD3.png'), WILD2: require('../assets/ten-x-triple/WILD2.png'), SEVEN: require('../assets/ten-x-triple/SEVEN.png'), BELL: require('../assets/ten-x-triple/BELL.png'), BAR3: require('../assets/ten-x-triple/BAR3.png'), BAR2: require('../assets/ten-x-triple/BAR2.png'), BAR1: require('../assets/ten-x-triple/BAR1.png'), SCATTER: require('../assets/ten-x-triple/SCATTER.png') },
   PIAZZA_7S: { GREEN7: require('../assets/piazza/GREEN7.png'), WHITE7: require('../assets/piazza/WHITE7.png'), RED7: require('../assets/piazza/RED7.png'),
     BAR1: require('../assets/piazza/BAR1.png'), BAR2: require('../assets/piazza/BAR2.png'), BAR3: require('../assets/piazza/BAR3.png') },
 };
@@ -39,6 +40,7 @@ const LOOKS: Record<string, { frame: [string, string, string]; board: [string, s
   STARS_STRIPES_7S: { frame: ['#ffffff', '#c0182a', '#0a1440'], board: ['#14245a', '#060c2a'], idle: 'RED, WHITE AND BLUE PAYS 250X' },
   DIAMOND_WILDS: { frame: ['#e0f6ff', '#2a6ad0', '#061838'], board: ['#122a5a', '#040a20'], idle: 'DIAMONDS MULTIPLY EVERY WIN' },
   INFERNO_JACKPOT: { frame: ['#ffd08a', '#c0300f', '#3a0802'], board: ['#2a0a06', '#120201'], idle: 'THE FOURTH REEL MULTIPLIES UP TO 10X' },
+  TEN_X_TRIPLE: { frame: ['#9ae8ff', '#6a1fd1', '#1a0638'], board: ['#2a0c4a', '#0e0420'], idle: 'THREE 10X WILDS PAY THE GRAND JACKPOT' },
   PIAZZA_7S: { frame: ['#ffffff', '#0f8a3a', '#b0101e'], board: ['#f4f1ea', '#c9c4b8'], idle: 'GREEN, WHITE AND RED PAYS 2,500X' },
 };
 const cash = (n: number) => n.toFixed(2);
@@ -53,9 +55,16 @@ function parseRound(symbols: string[], hasReel: boolean) {
   return { base: screen(0), free: Array.from({ length: count }, (_, s) => screen(size + 1 + s * size)) };
 }
 type LineWin = { index: number; cells: number[]; pays: number; label: string; jackpot: boolean };
+const wildToken = (token: string) => token.split('|').every(option => wildOf(option) > 0);
+/** A paytable row for wilds alone (every cell names only wilds): such rows pay lines of wilds, matched exactly and unmultiplied. */
+const wildOnly = (row: Entry) => row.pattern.every(wildToken);
 /** A line's best paytable entry and its pay in line bets (wilds multiplied in), read as the server reads it. */
 function linePay(line: string[], paytable: Entry[]) {
-  const entry = paytable.find(row => row.pattern.length === line.length && row.pattern.every((token, i) => fits(token, line[i])));
+  if (line.every(cell => wildOf(cell) > 0) && paytable.some(wildOnly)) {
+    const entry = paytable.find(row => wildOnly(row) && row.pattern.length === line.length && row.pattern.every((token, i) => token.split('|').includes(line[i])));
+    return entry ? { entry, pays: entry.multiplier, jackpot: false } : null;
+  }
+  const entry = paytable.find(row => !wildOnly(row) && row.pattern.length === line.length && row.pattern.every((token, i) => fits(token, line[i])));
   if (!entry) return null;
   return { entry, pays: entry.multiplier * line.reduce((product, cell) => product * (wildOf(cell) || 1), 1), jackpot: entry.pattern.every(token => token === 'JACKPOT') };
 }
@@ -147,7 +156,7 @@ export function NativeClassicThree({ game, token, userId, initialBalance, onClos
         setScattersLit(true); sound.play('bigwin'); feel('heavy'); await show(`${round.free.length} FREE SPINS`, 1800); setScattersLit(false);
         for (let spin = 0; spin < round.free.length; spin++) {
           if (!alive.current) return;
-          setFree({ spin: spin + 1, of: round.free.length }); setStatus(`FREE SPIN ${spin + 1} / ${round.free.length} · EVERY WIN ×${freeMultiplier}`);
+          setFree({ spin: spin + 1, of: round.free.length }); setStatus(`FREE SPIN ${spin + 1} / ${round.free.length} · ${freeMultiplier > 1 ? `EVERY WIN ×${freeMultiplier}` : 'WILD REEL'}`);
           if (!await playScreen(round.free[spin], freeMultiplier, false)) return;
           await wait(300);
         }
@@ -184,15 +193,15 @@ export function NativeClassicThree({ game, token, userId, initialBalance, onClos
     win={cash(meter)}
     spin={{ busy, label: pending ? 'RECOVER' : 'SPIN', accessibilityLabel: pending ? 'Recover bet' : 'Spin', onPress: spin, disabled: busy || !ready || (!!pending && pending.gameCode !== game.code) }}
     overlay={<>
-      {free && <View pointerEvents="none" style={[k.freeBadge, { borderColor: look.frame[0] }]}><Text style={k.freeText}>FREE SPIN</Text><Text style={k.freeCount}>{free.spin} / {free.of}</Text><Text style={k.freeText}>WINS ×{freeMultiplier}</Text></View>}
+      {free && <View pointerEvents="none" style={[k.freeBadge, { borderColor: look.frame[0] }]}><Text style={k.freeText}>FREE SPIN</Text><Text style={k.freeCount}>{free.spin} / {free.of}</Text><Text style={k.freeText}>{freeMultiplier > 1 ? `WINS ×${freeMultiplier}` : 'WILD REEL'}</Text></View>}
       {banner && <Animated.View pointerEvents="none" style={[k.banner, (banner === 'MEGA WIN' || banner === 'JACKPOT!') && k.mega, { borderColor: look.frame[0], transform: [{ scale: slam.interpolate({ inputRange: [0, 1], outputRange: [2.4, 1] }) }], opacity: slam }]}>
         <Text style={[k.bannerText, (banner === 'MEGA WIN' || banner === 'JACKPOT!') && { fontSize: 58 }]}>{banner}</Text></Animated.View>}
       <WinCelebration win={win} /><BigWin win={win} />
     </>}
     info={<>
       {!!engine?.art?.freeSpins && <PayRow label={<View style={k.special}><Image source={art.SCATTER} style={{ width: 40, height: 40 }} resizeMode="contain" />
-        <Text style={[s.small, { flexShrink: 1 }]}>FREE SPINS scatter: 3 / 4 / 5+ anywhere start {engine.art.freeSpins.split(',').join(' / ')} free spins, every win ×{freeMultiplier}.</Text></View>} pays="FREE" />}
-      {paytable.map(row => <PayRow key={row.label} label={<View style={k.special}>
+        <Text style={[s.small, { flexShrink: 1 }]}>FREE SPINS scatter: {engine.art.freeNote ?? `3 / 4 / 5+ anywhere start ${engine.art.freeSpins.split(',').join(' / ')} free spins, every win ×${freeMultiplier}`}.</Text></View>} pays="FREE" />}
+      {paytable.filter((row, i) => paytable.findIndex(other => other.label === row.label) === i).map(row => <PayRow key={row.label} label={<View style={k.special}>
         <View style={{ flexDirection: 'row' }}>{row.pattern.map((token, i) => <View key={i} style={{ width: 30, height: 30, alignItems: 'center', justifyContent: 'center' }}>{symbolArt(token.split('|')[0], 34)}</View>)}</View>
         <Text style={[s.small, { flexShrink: 1 }]}>{row.label}</Text></View>} pays={cash(row.multiplier * perLine)} />)}
       <Rules rules={engine?.rules} />

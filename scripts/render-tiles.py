@@ -406,14 +406,27 @@ DIAMOND = {'SEVEN': seven, 'BAR1': lambda: classic_bars(1, (.05, .05, .07)), 'BA
            'WILD2': lambda: diamond_wild('2X', (.4, .85, 1)), 'WILD3': lambda: diamond_wild('3X', (.85, .3, 1)), 'WILD5': lambda: diamond_wild('5X', (1, .25, .4))}
 INFERNO = {'JACKPOT': jackpot_flame, 'FIRE7': devil_seven, 'SEVEN': lambda: colour_seven((.95, .55, .02)),
            'BAR1': lambda: classic_bars(1, (.7, .06, .01)), 'BAR2': lambda: classic_bars(2, (.85, .35, .02)), 'BAR3': lambda: classic_bars(3, (.55, .0, .05))}
+def multiplier_plaque(label, colour):
+    """10x Triple's wild: an octagonal enamel plaque in a gold rim, its multiplier (2X ... 10X) standing out in gold."""
+    octagon = [(math.cos(math.radians(22.5 + i * 45)) * 1.12, math.sin(math.radians(22.5 + i * 45)) * 1.0) for i in range(8)]
+    prism(octagon, .22, -.11, GOLD(), .05)
+    prism([(x * .86, y * .84) for x, y in octagon], .1, .1, mat('PlaqueEnamel', colour, rough=.08, coat=1, sss=.05), .03)
+    text(label, .9 if len(label) > 2 else 1.05, .1, .03, mat('PlaqueGold', (1, .8, .3), rough=.18, coat=.6, emission=(1, .62, .12), strength=.3), loc=(0, -.05, .22))
+    text(label, .9 if len(label) > 2 else 1.05, .05, .0, mat('PlaqueEdge', (.03, .01, .05), rough=.4), offset=.07, loc=(0, -.05, .14))
+
 GREEN_ENAMEL = (.0, .32, .08)
 # Piazza 7s: green, white and red 7s, a green single bar, a white double bar and a red triple bar (no scatter).
 PIAZZA = {'GREEN7': lambda: colour_seven(GREEN_ENAMEL), 'WHITE7': lambda: colour_seven(WHITE_ENAMEL, SILVER_METAL),
           'RED7': lambda: colour_seven(RED_ENAMEL), 'BAR1': lambda: classic_bars(1, GREEN_ENAMEL),
           'BAR2': lambda: classic_bars(2, WHITE_ENAMEL), 'BAR3': lambda: classic_bars(3, RED_ENAMEL)}
+# 10x Triple: multiplier wilds, a red 7, a gold bell and black bars.
+TENX = {'WILD10': lambda: multiplier_plaque('10X', (.0, .45, .6)), 'WILD5': lambda: multiplier_plaque('5X', (.75, .22, .0)),
+        'WILD3': lambda: multiplier_plaque('3X', (.35, .04, .55)), 'WILD2': lambda: multiplier_plaque('2X', (.02, .4, .08)),
+        'SEVEN': lambda: colour_seven(RED_ENAMEL), 'BELL': bell, 'BAR3': lambda: classic_bars(3, (.03, .03, .05)),
+        'BAR2': lambda: classic_bars(2, (.03, .03, .05)), 'BAR1': lambda: classic_bars(1, (.03, .03, .05))}
 # Each classic game's FREE SPINS scatter: the star coin with its ribbon (Seven Stars' scatter).
-for builds in (STARS_STRIPES, DIAMOND, INFERNO): builds['SCATTER'] = video_scatter
-CLASSIC_SETS = {'SS': STARS_STRIPES, 'DW': DIAMOND, 'IJ': INFERNO, 'PZ': PIAZZA}
+for builds in (STARS_STRIPES, DIAMOND, INFERNO, TENX): builds['SCATTER'] = video_scatter
+CLASSIC_SETS = {'SS': STARS_STRIPES, 'DW': DIAMOND, 'IJ': INFERNO, 'PZ': PIAZZA, 'TX': TENX}
 
 
 # ---------------------------------------------------------------- the fish tables: bosses and seabeds
