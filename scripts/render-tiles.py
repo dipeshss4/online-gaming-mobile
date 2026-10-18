@@ -406,9 +406,14 @@ DIAMOND = {'SEVEN': seven, 'BAR1': lambda: classic_bars(1, (.05, .05, .07)), 'BA
            'WILD2': lambda: diamond_wild('2X', (.4, .85, 1)), 'WILD3': lambda: diamond_wild('3X', (.85, .3, 1)), 'WILD5': lambda: diamond_wild('5X', (1, .25, .4))}
 INFERNO = {'JACKPOT': jackpot_flame, 'FIRE7': devil_seven, 'SEVEN': lambda: colour_seven((.95, .55, .02)),
            'BAR1': lambda: classic_bars(1, (.7, .06, .01)), 'BAR2': lambda: classic_bars(2, (.85, .35, .02)), 'BAR3': lambda: classic_bars(3, (.55, .0, .05))}
+GREEN_ENAMEL = (.0, .32, .08)
+# Piazza 7s: green, white and red 7s, a green single bar, a white double bar and a red triple bar (no scatter).
+PIAZZA = {'GREEN7': lambda: colour_seven(GREEN_ENAMEL), 'WHITE7': lambda: colour_seven(WHITE_ENAMEL, SILVER_METAL),
+          'RED7': lambda: colour_seven(RED_ENAMEL), 'BAR1': lambda: classic_bars(1, GREEN_ENAMEL),
+          'BAR2': lambda: classic_bars(2, WHITE_ENAMEL), 'BAR3': lambda: classic_bars(3, RED_ENAMEL)}
 # Each classic game's FREE SPINS scatter: the star coin with its ribbon (Seven Stars' scatter).
 for builds in (STARS_STRIPES, DIAMOND, INFERNO): builds['SCATTER'] = video_scatter
-CLASSIC_SETS = {'SS': STARS_STRIPES, 'DW': DIAMOND, 'IJ': INFERNO}
+CLASSIC_SETS = {'SS': STARS_STRIPES, 'DW': DIAMOND, 'IJ': INFERNO, 'PZ': PIAZZA}
 
 
 # ---------------------------------------------------------------- the fish tables: bosses and seabeds
@@ -577,6 +582,9 @@ TILES = {
     'STARS_STRIPES_7S': dict(bg=((1, .9, .95), (.6, .05, .12), (.02, .03, .2)), name='STARS &\nSTRIPES 7s', font='titan', outline=(.02, .03, .2), sparkle=(1, 1, 1), rays=26, pieces=[
         (STARS_STRIPES['RED7'], (-1.85, 1.0, 0), 1.8, (0, 0, 10)), (STARS_STRIPES['WHITE7'], (0, 1.15, .3), 2.0, (0, 0, 0)), (STARS_STRIPES['BLUE7'], (1.85, 1.0, 0), 1.8, (0, 0, -10)),
         (star, (-2.6, 2.1, -.3), .9, (0, 0, 12)), (star, (2.6, 2.1, -.3), .9, (0, 0, -12))]),
+    'PIAZZA_7S': dict(bg=((1, .95, .9), (.04, .42, .14), (.45, .02, .05)), name='PIAZZA\n7s', font='titan', outline=(.02, .12, .03), sparkle=(1, 1, .9), rays=26, pieces=[
+        (PIAZZA['GREEN7'], (-1.85, 1.0, 0), 1.8, (0, 0, 10)), (PIAZZA['WHITE7'], (0, 1.15, .3), 2.0, (0, 0, 0)), (PIAZZA['RED7'], (1.85, 1.0, 0), 1.8, (0, 0, -10)),
+        (PIAZZA['BAR3'], (-2.6, 2.1, -.3), .9, (0, 0, 12)), (PIAZZA['BAR1'], (2.6, 2.1, -.3), .9, (0, 0, -12))]),
     'DIAMOND_WILDS': dict(bg=((.75, .95, 1), (.15, .2, .6), (.0, .02, .1)), name='DIAMOND\nWILDS', font='abril', outline=(.0, .03, .12), sparkle=(.85, .95, 1), pieces=[
         (DIAMOND['WILD5'], (0, 1.15, .3), 2.1, (0, 0, 0)), (DIAMOND['WILD2'], (-2.0, .95, 0), 1.6, (0, 0, 12)), (DIAMOND['WILD3'], (2.0, .95, 0), 1.6, (0, 0, -12))]),
     'INFERNO_JACKPOT': dict(bg=EMBER, name='INFERNO\nJACKPOT', font='titan', pieces=[
@@ -730,7 +738,7 @@ for name, build in MONSOON.items():
 for name, build in SHERIFF.items():
     if (ONLY and f'SG_{name}' in ONLY) or 'SG' in ONLY: sheriff_symbol(name, build)
 
-# The classic trio's symbols (SS_ / DW_ / IJ_<NAME>); SS, DW or IJ picks a set.
+# The classic games' symbols (SS_ / DW_ / IJ_ / PZ_<NAME>); SS, DW, IJ or PZ picks a set.
 for prefix, builds in CLASSIC_SETS.items():
     for name, build in builds.items():
         if (ONLY and f'{prefix}_{name}' in ONLY) or prefix in ONLY: reset(); build(); render(f'{prefix}_{name}')

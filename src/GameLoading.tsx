@@ -20,6 +20,7 @@ const BY_KIND: Record<string, string[]> = {
   CLASSIC_3X3: ['A line pays when its three symbols match the paytable.'],
   STARS_STRIPES_7S: ['Red, white and blue 7s in that order pay 250x.', 'Any three of one colour pay: red, white or blue.'],
   DIAMOND_WILDS: ['Diamond wilds multiply: a 2X and a 3X make 6x.', 'Three diamonds pay three 7s, multiplied.'],
+  PIAZZA_7S: ['Green, white and red 7s in that order pay 2,500x.', 'The colours in order pay 20x, and three blanks give your bet back.'],
   INFERNO_JACKPOT: ['The fourth reel multiplies your win up to 10x.', 'Three JACKPOT flames pay 1,000x your bet.'],
   HEXA_KENO: ['Mark up to 8 hexes; 10 of 40 are drawn.', 'Every win spins the HEX SPINNER: x1, x2 or x5 your win.'],
   STARBALL_KENO: ['The 20th ball is the STARBALL: on your number, your win is 4x.', 'Mark 1 to 10 numbers; more picks, bigger prizes.'],

@@ -32,11 +32,14 @@ const ART: Record<string, Record<string, number>> = {
     WILD3: require('../assets/diamond-wilds/WILD3.png'), WILD5: require('../assets/diamond-wilds/WILD5.png') },
   INFERNO_JACKPOT: { SCATTER: require('../assets/inferno/SCATTER.png'), JACKPOT: require('../assets/inferno/JACKPOT.png'), FIRE7: require('../assets/inferno/FIRE7.png'), SEVEN: require('../assets/inferno/SEVEN.png'),
     BAR1: require('../assets/inferno/BAR1.png'), BAR2: require('../assets/inferno/BAR2.png'), BAR3: require('../assets/inferno/BAR3.png') },
+  PIAZZA_7S: { GREEN7: require('../assets/piazza/GREEN7.png'), WHITE7: require('../assets/piazza/WHITE7.png'), RED7: require('../assets/piazza/RED7.png'),
+    BAR1: require('../assets/piazza/BAR1.png'), BAR2: require('../assets/piazza/BAR2.png'), BAR3: require('../assets/piazza/BAR3.png') },
 };
 const LOOKS: Record<string, { frame: [string, string, string]; board: [string, string]; idle: string }> = {
   STARS_STRIPES_7S: { frame: ['#ffffff', '#c0182a', '#0a1440'], board: ['#14245a', '#060c2a'], idle: 'RED, WHITE AND BLUE PAYS 250X' },
   DIAMOND_WILDS: { frame: ['#e0f6ff', '#2a6ad0', '#061838'], board: ['#122a5a', '#040a20'], idle: 'DIAMONDS MULTIPLY EVERY WIN' },
   INFERNO_JACKPOT: { frame: ['#ffd08a', '#c0300f', '#3a0802'], board: ['#2a0a06', '#120201'], idle: 'THE FOURTH REEL MULTIPLIES UP TO 10X' },
+  PIAZZA_7S: { frame: ['#ffffff', '#0f8a3a', '#b0101e'], board: ['#f4f1ea', '#c9c4b8'], idle: 'GREEN, WHITE AND RED PAYS 2,500X' },
 };
 const cash = (n: number) => n.toFixed(2);
 const wildOf = (cell: string) => { const m = /^WILD(\d+)$/.exec(cell); return m ? Number(m[1]) : 0; };
