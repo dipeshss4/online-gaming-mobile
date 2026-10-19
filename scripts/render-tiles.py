@@ -416,6 +416,25 @@ def multiplier_plaque(label, colour):
 
 GREEN_ENAMEL = (.0, .32, .08)
 
+# ---------------------------------------------------------------- Simple Dollar: engraved banknote digits
+MONEY_GREEN = lambda: mat('MoneyGreen', (.0, .13, .04), rough=.16, coat=1, sss=.05)
+def money_digit(label):
+    """A digit (or 00) in deep banknote green with a gold rim, standing on a dark engraved plate."""
+    size = 2.3 if len(label) == 1 else 1.75
+    text(label, size, .18, .05, MONEY_GREEN(), loc=(0, 0, .08))
+    text(label, size, .11, .04, GOLD(), offset=.12, loc=(0, 0, -.08))
+
+def money_multiplier(value):
+    """The multiplier reel's tile: a gold-rimmed green note plaque with the value and MULTIPLY under it."""
+    rounded_box((2.1, 2.3, .2), .14, GOLD(), loc=(0, 0, -.12))
+    rounded_box((1.9, 2.1, .2), .12, mat('NotePlate', (.003, .04, .015), rough=.25, coat=.8), loc=(0, 0, -.04))
+    text(f'{value}x', 1.05 if value < 10 else .85, .1, .03, mat('MultWhite', (.95, .97, .95), rough=.2, coat=.6, emission=(.9, 1, .9), strength=.15), loc=(0, .2, .1))
+    text('MULTIPLY', .26, .04, .01, GOLD(), loc=(0, -.72, .1))
+
+SIMPLE_DOLLAR = {'D1': lambda: money_digit('1'), 'D2': lambda: money_digit('2'), 'D5': lambda: money_digit('5'),
+    'D10': lambda: money_digit('10'), 'D0': lambda: money_digit('0'), 'D00': lambda: money_digit('00'),
+    'X1': lambda: money_multiplier(1), 'X2': lambda: money_multiplier(2), 'X5': lambda: money_multiplier(5), 'X10': lambda: money_multiplier(10)}
+
 # ---------------------------------------------------------------- Dynamite Vault
 STEEL = lambda: mat('Steel', (.55, .57, .6), metallic=1, rough=.22)
 def dynamite_bundle():
@@ -587,7 +606,7 @@ TENX = {'WILD10': lambda: multiplier_plaque('10X', (.0, .45, .6)), 'WILD5': lamb
         'BAR2': lambda: classic_bars(2, (.03, .03, .05)), 'BAR1': lambda: classic_bars(1, (.03, .03, .05))}
 # Each classic game's FREE SPINS scatter: the star coin with its ribbon (Seven Stars' scatter).
 for builds in (STARS_STRIPES, DIAMOND, INFERNO, TENX): builds['SCATTER'] = video_scatter
-CLASSIC_SETS = {'SS': STARS_STRIPES, 'DW': DIAMOND, 'IJ': INFERNO, 'PZ': PIAZZA, 'TX': TENX, 'CW': CARNIVAL, 'DV': DYNAMITE_VAULT}
+CLASSIC_SETS = {'SS': STARS_STRIPES, 'DW': DIAMOND, 'IJ': INFERNO, 'PZ': PIAZZA, 'TX': TENX, 'CW': CARNIVAL, 'DV': DYNAMITE_VAULT, 'SD': SIMPLE_DOLLAR}
 
 
 # ---------------------------------------------------------------- the fish tables: bosses and seabeds
