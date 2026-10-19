@@ -82,6 +82,9 @@ const games = [
   { code: 'STARS_STRIPES_7S', name: "Stars & Stripes 7s", description: 'Classic reels.', minStake: 0.1, maxStake: 50, engineType: 'CLASSIC_3X3', featuredSymbol: '7',
     engine: { layout: 'CLASSIC_3X3', symbols: ['RED7', 'WHITE7', 'BLUE7', 'BAR3', 'BAR2', 'BAR1', 'BLANK'], payline: [], rules: ['Classic reels.'], lines: [[3, 4, 5]], paytable: [{ label: 'Red, white and blue 7s in order', pattern: ['RED7', 'WHITE7', 'BLUE7'], multiplier: 250 }, { label: 'Any three bars', pattern: ['BAR1|BAR2|BAR3', 'BAR1|BAR2|BAR3', 'BAR1|BAR2|BAR3'], multiplier: 5 }] },
     presentation: { badge: 'NEW · CLASSIC' } },
+  { code: 'SIMPLE_DOLLAR', name: "Simple Dollar", description: 'Numbers.', minStake: 0.1, maxStake: 20, engineType: 'NUMBER_3', featuredSymbol: '7',
+    engine: { layout: 'NUMBER_3', symbols: ['1', '2', '5', '10', '0', '00', 'BLANK'], payline: [], rules: ['What you see is what you get.'], lines: [], art: { multipliers: '1,2,5,10' }, paytable: [] },
+    presentation: { badge: 'NUMBER REELS' } },
   { code: 'DYNAMITE_VAULT', name: "Dynamite Vault", description: 'Vault.', minStake: 0.2, maxStake: 20, engineType: 'WAYS_5X4', featuredSymbol: '7',
     engine: { layout: 'WAYS_5X4', symbols: ['GOLD', 'CROOK', 'TYCOON', 'DRILL', 'BAG', 'A', 'K', 'Q', 'J', '10', '9', 'WILD', 'DYNAMITE'], payline: [], rules: ['Vault.'], lines: [],
       art: { MINI: '20', MINOR: '80', MAJOR: '200', GRAND: '1000' }, paytable: [] },
@@ -302,6 +305,11 @@ await page.route('**/api/**', async route => {
       const screen = ['COIN', 'COIN', 'COIN', 'JET', 'RING', 'YACHT', 'DOUBLE', 'YACHT', 'YACHT', 'YACHT', 'SILVER', 'GOLD', 'WATCH', 'LIMO', 'GOLD']
       return json({ requestId: body.requestId, betId: 'll1', gameCode: 'LUXURY_LIFE', symbols: screen, stake: body.stake,
         payout: 10.12, balance: 177.07, currency: 'USD', outcome: 'JACKPOT', multiplier: 67.47 })
+    }
+    if (path === '/api/games/SIMPLE_DOLLAR/play') {
+      // 1 · 0 · 0 makes 100, times the 2x multiplier reel: 200x the bet.
+      return json({ requestId: body.requestId, betId: 'sd1', gameCode: 'SIMPLE_DOLLAR', symbols: ['1', '0', '0', 'X:2'], stake: body.stake,
+        payout: Math.round(200 * body.stake * 100) / 100, balance: 210.5, currency: 'USD', outcome: 'JACKPOT', multiplier: 200 })
     }
     if (path === '/api/games/DYNAMITE_VAULT/play') {
       // GOLD on reels 1-3 with a WILD, three DYNAMITE, then the vault: coins, a bronze safe, a silver one and a diamond MAJOR.
@@ -842,6 +850,21 @@ await page.getByRole('button', { name: /Tap to skip the count/ }).click({ timeou
 await page.getByRole('button', { name: /Tap to collect/ }).click({ timeout: 8000 }).catch(() => {})
 await audit('43-stars-stripes-done')
 console.log('## stars & stripes  (red, white and blue in order, 250x, 25.00)')
+await page.getByLabel('Back to lobby').first().click()
+
+await page.getByRole('tab', { name: 'SLOTS' }).click()
+await page.getByLabel("Play Simple Dollar").first().click()
+await page.getByTestId('game-loading').waitFor({ state: 'detached', timeout: 15000 }).catch(() => {})
+await page.getByLabel('Spin').first().waitFor({ timeout: 15000 }).catch(() => findings.push("Simple Dollar: the game did not open"))
+await audit('50-simple-dollar')
+await page.getByRole('button', { name: 'Spin', exact: true }).click()
+await page.getByText(/^100 × 2 × /).first().waitFor({ timeout: 20000 }).catch(() => findings.push("Simple Dollar: the number 100 × 2 never showed"))
+await page.screenshot({ path: `${OUT}/50-simple-dollar-win.png` })
+await page.getByText('WIN 20.00').waitFor({ timeout: 30000 }).catch(() => findings.push("Simple Dollar: the round never showed the server's 20.00"))
+await page.getByRole('button', { name: /Tap to skip the count/ }).click({ timeout: 8000 }).catch(() => {})
+await page.getByRole('button', { name: /Tap to collect/ }).click({ timeout: 8000 }).catch(() => {})
+await audit('50-simple-dollar-done')
+console.log('## simple dollar  (1 · 0 · 0 × 2: 200x, 20.00)')
 await page.getByLabel('Back to lobby').first().click()
 
 await page.getByRole('tab', { name: 'SLOTS' }).click()
