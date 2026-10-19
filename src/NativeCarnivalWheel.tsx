@@ -245,7 +245,7 @@ export function NativeCarnivalWheel({ game, token, userId, initialBalance, onClo
     {stage => {
       // At rest the wheel's left half shows beside the reels, its right half tucked behind them (as the cabinets have it);
       // to spin, it slides over the middle of the reels. The row is sized so the resting wheel stays inside it.
-      const cell = Math.max(38, Math.floor(Math.min((stage.height - 24) / ROWS, (stage.width - 40) / (REELS * 1.08 + ROWS * 1.05 * .5 + .3))));
+      const cell = Math.max(38, Math.floor(Math.min((stage.height - 30) / ROWS, (stage.width - 40) / (REELS * 1.08 + ROWS * 1.05 * .5 + .3))));
       const reelsWidth = REELS * cell * 1.08 + 16, disc = cell * ROWS * 1.05, side = disc * .5;
       const restX = 0, centreX = side + reelsWidth / 2 - disc / 2;
       return <View style={{ flexDirection: 'row', alignItems: 'center' }}>

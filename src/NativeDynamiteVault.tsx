@@ -221,7 +221,7 @@ export function NativeDynamiteVault({ game, token, userId, initialBalance, onClo
       <Rules rules={game.engine?.rules} />
     </>}>
     {stage => {
-      const cell = Math.max(32, Math.floor(Math.min((stage.height - 20) / ROWS, (stage.width - 120) / (REELS * 1.08))));
+      const cell = Math.max(32, Math.floor(Math.min((stage.height - 30) / ROWS, (stage.width - 120) / (REELS * 1.08))));
       const plaques = <View style={[v.jackpots, { height: cell * ROWS }]}>{jackpots.map(j => <View key={j.name} style={[v.jackpot, { borderColor: JACKPOT_COLOURS[j.name] }]}>
         <Text style={[v.jackpotName, { color: JACKPOT_COLOURS[j.name] }]}>{j.name}</Text><Text style={v.jackpotValue} numberOfLines={1} adjustsFontSizeToFit>{cash(j.x * shownStake)}</Text></View>)}</View>;
       return <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>

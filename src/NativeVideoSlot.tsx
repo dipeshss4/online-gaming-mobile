@@ -220,7 +220,7 @@ export function NativeVideoSlot({ game, token, userId, initialBalance, onClose, 
     </>}>
     {stage => {
       // Five reels, three rows: as big as the stage allows either way.
-      const cell = Math.max(40, Math.floor(Math.min((stage.height - 40) / ROWS, (stage.width - 70) / (REELS * 1.12))));
+      const cell = Math.max(40, Math.floor(Math.min((stage.height - 30) / ROWS, (stage.width - 70) / (REELS * 1.12))));
       return <MarqueeFrame colors={feature ? ['#c8f4ff', '#1a6ab0', '#062a4a'] : ['#ffd0ec', '#c0187a', '#3a0530']} bulb={feature ? '#c8f4ff' : '#ffe0f0'} excited={!!feature || wins.length > 0} reduced={reduced}>
         <LinearGradient colors={feature ? ['#0b3a6e', '#081a3a'] : ['#4a1478', '#1d0838']} style={v.cabinet}>
           <View style={v.reels}>{Array.from({ length: REELS }, (_, col) => <SpinReel key={col} index={col} size={cell} width={cell * 1.08} reduced={reduced}

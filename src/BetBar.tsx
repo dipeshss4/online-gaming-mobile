@@ -32,8 +32,39 @@ export function BetBar({ value, onChange, min, max, disabled = false, label = 'B
   const down = () => off ? undefined : index <= 0 && exact ? (allowOff ? onChange(0) : undefined) : onChange(steps[Math.max(0, exact ? index - 1 : index)]);
   const up = () => onChange(off ? min : steps[Math.min(steps.length - 1, index + 1)]);
   const atMin = off || (!allowOff && cents(value) <= cents(min)), atMax = !off && cents(value) >= cents(top);
+  const picker = <Modal visible={open} transparent animationType="fade" supportedOrientations={['landscape-left', 'landscape-right', 'portrait']} onRequestClose={() => setOpen(false)}>
+      <Pressable style={b.shade} onPress={() => setOpen(false)} accessibilityLabel="Close bet picker">
+        <Pressable style={b.sheet} onPress={() => undefined} accessibilityLabel="Choose your bet">
+          <View style={b.sheetHead}><Text style={b.sheetTitle}>{inline ? label : 'CHOOSE YOUR BET'}</Text><Text style={b.sheetRange}>{min.toFixed(2)} – {top.toFixed(2)}</Text></View>
+          <View style={b.row}>
+            <Tap haptic="select" accessibilityLabel="Minimum bet, from the picker" onPress={() => { onChange(min); setOpen(false); }} style={[b.limit, b.wide]}><LinearGradient colors={MIN_METAL} style={StyleSheet.absoluteFill} /><Text style={b.limitText}>MIN {min.toFixed(2)}</Text></Tap>
+            <Tap haptic="select" accessibilityLabel="Maximum bet, from the picker" onPress={() => { onChange(top); setOpen(false); }} style={[b.limit, b.wide]}><LinearGradient colors={MAX_GOLD} style={StyleSheet.absoluteFill} /><Text style={b.limitText}>MAX {top.toFixed(2)}</Text></Tap>
+          </View>
+          <ScrollView contentContainerStyle={b.grid}>
+            {allowOff && <Tap haptic="select" accessibilityLabel="Bet off" onPress={() => { onChange(0); setOpen(false); }} style={[b.option, off && b.optionOn]}><Text style={[b.optionText, off && b.optionTextOn]}>OFF</Text></Tap>}
+            {steps.map(step => {
+              const on = !off && cents(step) === cents(value);
+              return <Tap key={step} haptic="select" accessibilityLabel={`Bet ${step.toFixed(2)}`} accessibilityState={{ selected: on }} onPress={() => { onChange(step); setOpen(false); }} style={[b.option, on && b.optionOn]}>
+                <Text style={[b.optionText, on && b.optionTextOn]}>{step.toFixed(2)}</Text>
+              </Tap>;
+            })}
+          </ScrollView>
+        </Pressable>
+      </Pressable>
+    </Modal>;
+  // The game console, as the game rooms draw it: − and + either side of BET and the amount. MIN, MAX and every bet
+  // are in the picker that opens from the amount.
+  if (inline) return <View style={b.console}>
+    <Tap haptic="select" accessibilityLabel="Decrease bet" disabled={disabled || atMin} onPress={down} style={[b.step, (disabled || atMin) && b.dim]}><Text style={b.stepText}>−</Text></Tap>
+    <Tap haptic="select" accessibilityLabel={`Bet ${off ? 'off' : value.toFixed(2)}, choose a bet`} disabled={disabled} onPress={() => setOpen(true)} style={[b.consoleAmount, disabled && b.dim]}>
+      <Text style={b.consoleLabel} numberOfLines={1}>BET</Text>
+      <Text style={b.consoleValue} numberOfLines={1} adjustsFontSizeToFit>{off ? 'OFF' : value.toFixed(2)}</Text>
+    </Tap>
+    <Tap haptic="select" accessibilityLabel="Increase bet" disabled={disabled || atMax} onPress={up} style={[b.step, (disabled || atMax) && b.dim]}><Text style={b.stepText}>+</Text></Tap>
+    {picker}
+  </View>;
   return <View style={b.root}>
-    <Text style={[b.label, inline && b.labelInline]} numberOfLines={1}>{label}</Text>
+    <Text style={b.label} numberOfLines={1}>{label}</Text>
     {/* Five across when there is room; in a narrow column (the app held sideways) MIN and MAX go on their own row. */}
     <View style={b.row} onLayout={event => setNarrow(event.nativeEvent.layout.width < 300)}>
       {!narrow && limits && <>
@@ -60,26 +91,7 @@ export function BetBar({ value, onChange, min, max, disabled = false, label = 'B
         <LinearGradient colors={MAX_GOLD} style={StyleSheet.absoluteFill} /><Text style={b.limitText}>MAX</Text>
       </Tap>
     </View>}
-    <Modal visible={open} transparent animationType="fade" supportedOrientations={['landscape-left', 'landscape-right', 'portrait']} onRequestClose={() => setOpen(false)}>
-      <Pressable style={b.shade} onPress={() => setOpen(false)} accessibilityLabel="Close bet picker">
-        <Pressable style={b.sheet} onPress={() => undefined} accessibilityLabel="Choose your bet">
-          <View style={b.sheetHead}><Text style={b.sheetTitle}>CHOOSE YOUR BET</Text><Text style={b.sheetRange}>{min.toFixed(2)} – {top.toFixed(2)}</Text></View>
-          <View style={b.row}>
-            <Tap haptic="select" accessibilityLabel="Minimum bet, from the picker" onPress={() => { onChange(min); setOpen(false); }} style={[b.limit, b.wide]}><LinearGradient colors={MIN_METAL} style={StyleSheet.absoluteFill} /><Text style={b.limitText}>MIN {min.toFixed(2)}</Text></Tap>
-            <Tap haptic="select" accessibilityLabel="Maximum bet, from the picker" onPress={() => { onChange(top); setOpen(false); }} style={[b.limit, b.wide]}><LinearGradient colors={MAX_GOLD} style={StyleSheet.absoluteFill} /><Text style={b.limitText}>MAX {top.toFixed(2)}</Text></Tap>
-          </View>
-          <ScrollView contentContainerStyle={b.grid}>
-            {allowOff && <Tap haptic="select" accessibilityLabel="Bet off" onPress={() => { onChange(0); setOpen(false); }} style={[b.option, off && b.optionOn]}><Text style={[b.optionText, off && b.optionTextOn]}>OFF</Text></Tap>}
-            {steps.map(step => {
-              const on = !off && cents(step) === cents(value);
-              return <Tap key={step} haptic="select" accessibilityLabel={`Bet ${step.toFixed(2)}`} accessibilityState={{ selected: on }} onPress={() => { onChange(step); setOpen(false); }} style={[b.option, on && b.optionOn]}>
-                <Text style={[b.optionText, on && b.optionTextOn]}>{step.toFixed(2)}</Text>
-              </Tap>;
-            })}
-          </ScrollView>
-        </Pressable>
-      </Pressable>
-    </Modal>
+    {picker}
   </View>;
 }
 
@@ -89,7 +101,10 @@ const MIN_METAL = ['#4a4658', '#1c1a26', '#0c0b12'] as const, MAX_GOLD = ['#f2c1
 const b = StyleSheet.create({
   root: { alignItems: 'center', gap: 4 },
   label: { color: '#ffe68a', fontSize: 11, fontWeight: '900', letterSpacing: 1.8 },
-  labelInline: { fontSize: 11, letterSpacing: 1 },
+  console: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  consoleAmount: { minWidth: 72, maxWidth: 110, minHeight: 44, paddingHorizontal: 8, alignItems: 'center', justifyContent: 'center', borderRadius: 10, backgroundColor: '#00000066', borderWidth: 1, borderColor: '#ffffff22' },
+  consoleLabel: { color: '#fff', fontSize: 11, fontWeight: '900', letterSpacing: 1.5 },
+  consoleValue: { color: '#ff4a3a', fontSize: 17, fontWeight: '900', fontVariant: ['tabular-nums'] },
   row: { flexDirection: 'row', alignItems: 'center', gap: 5, alignSelf: 'stretch', justifyContent: 'center' },
   limit: { minWidth: 48, minHeight: 44, paddingHorizontal: 8, borderRadius: 12, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: '#e0a22a' },
   wide: { flex: 1 },

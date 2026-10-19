@@ -6,7 +6,7 @@ import { Tap } from './Tap';
 import { SoundToggle } from './Popups';
 import { c } from './theme';
 import { GameLogo, themeOf } from './GameLogo';
-import { SpinButton } from './fx/SpinButton';
+import { SpinPill } from './fx/SpinPill';
 import { Ambience } from './fx/Ambience';
 import { WinMeter } from './fx/WinMeter';
 import { BIG_WIN, PlayControls } from './playControls';
@@ -14,8 +14,9 @@ import { SCENE_ART } from './sceneArt';
 
 /**
  * The frame every game is played in, laid out the way the game rooms do it: the game fills the screen, with a slim
- * bar on top (home, the game's logo, sound and credits) and one console along the bottom (info, the bet, WIN and a big
- * SPIN). Rules and the paytable sit behind the info button instead of taking a column of the screen.
+ * bar on top (home and the game's logo at the left, the game's message on a plaque in the middle, sound and credits at
+ * the right) and one slim console along the bottom (info, − BET +, a big WIN in the middle and a green SPIN pill:
+ * hold it for autoplay). Rules and the paytable sit behind the info button instead of taking a column of the screen.
  *
  * Each game is played over its own rendered scene (scripts/render-tiles.py: its colours and 3D pieces round the edges,
  * dimmed at the top and bottom so the bars read), under its 3D logo, with the console in a gold frame.
@@ -54,7 +55,7 @@ export function GameShell({ game, balance, onBack, backDisabled, status, notice,
   const theme = themeOf(game), { width, height } = useWindowDimensions(), landscape = width > height, compact = height < 500 || width < 500;
   const [stage, setStage] = useState<Stage>({ width: 0, height: 0 }), [open, setOpen] = useState(false);
   const measure = (event: LayoutChangeEvent) => { const { width: w, height: h } = event.nativeEvent.layout; if (Math.abs(w - stage.width) > 1 || Math.abs(h - stage.height) > 1) setStage({ width: w, height: h }); };
-  const spinSize = compact ? 58 : 84;
+  const pillHeight = compact ? 46 : 64;
   const upright = !landscape && width < 600;
 
   // ---- autoplay: one round after another while the run lasts and nothing calls for the player.
@@ -91,34 +92,37 @@ export function GameShell({ game, balance, onBack, backDisabled, status, notice,
       <LinearGradient pointerEvents="none" colors={['#000000a0', '#00000020', '#00000030', '#000000b0']} locations={[0, .22, .7, 1]} style={StyleSheet.absoluteFill} />
     </>}
     <Ambience mood={theme.mood} tint={theme.frame} />
-    <View style={[g.top, compact && { height: 50 }]}>
+    <View style={[g.top, compact && { height: 46 }]}>
       <Tap haptic="select" accessibilityLabel="Back to lobby" disabled={backDisabled} onPress={onBack} style={[g.round, { borderColor: theme.frame }, backDisabled && { opacity: .4 }]}><Text style={g.roundText}>⌂</Text></Tap>
-      {/* An upright phone has no room beside the buttons: the logo gets its own row below. */}
-      <View style={g.logo}>{!upright && <GameLogo game={game} height={compact ? 34 : 46} maxWidth={width - 44 - 44 - 170 - 40} />}</View>
+      {/* The logo sits small at the left, as on the cabinets; an upright phone gives it its own row below. */}
+      {!upright && <View style={g.logo}><GameLogo game={game} height={compact ? 28 : 40} maxWidth={Math.min(220, width * .22)} /></View>}
+      {/* The game's message on a plaque across the top: what is happening, or what the feature pays. */}
+      <View style={g.plaqueSlot}>{!upright && !!status && <Plaque text={status} frame={theme.frame} />}</View>
       <SoundToggle />
       <View style={[g.credits, { borderColor: theme.frame }]}><Text style={g.coin}>$</Text><Text style={g.creditsText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={.7}>{balance ? balance.balance.toFixed(2) : '—'}</Text></View>
     </View>
     {upright && <View style={g.logoRow}><GameLogo game={game} height={38} maxWidth={width - 24} /></View>}
+    {upright && !!status && <View style={g.plaqueRow}><Plaque text={status} frame={theme.frame} /></View>}
     <View style={g.stage} onLayout={measure} onTouchStart={play && busy ? () => play.pace.hurry() : undefined}>{stage.width > 0 && children(stage)}</View>
-    {!!status && <Text style={[g.status, { color: theme.accent }]} accessibilityLiveRegion="polite" numberOfLines={1}>{status}</Text>}
     {!!notice && <View style={g.notice}>{typeof notice === 'string' ? <Text style={g.noticeText}>{notice}</Text> : notice}</View>}
     <LinearGradient colors={GOLD_RIM} start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }} style={g.consoleRim}>
     <LinearGradient colors={['#2a1440', '#0d0518', '#05020c']} start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }} style={[g.console, !landscape && width < 600 && g.consoleStacked]}>
       <Tap haptic="select" accessibilityLabel="Game information" onPress={() => setOpen(true)} style={[g.round, { borderColor: theme.frame }]}><Text style={g.info}>i</Text></Tap>
       {controls ?? <>
         <View style={[g.bet, !landscape && width < 600 && g.betStacked]}>{bet}</View>
-        {win !== undefined && <View style={g.win}><Text style={g.winLabel}>WIN</Text><WinMeter value={win} color={theme.accent} style={g.winValue} /></View>}
+        {win !== undefined && <View style={g.win}><WinMeter value={win} color="#ffe45c" style={StyleSheet.flatten([g.winValue, compact && { fontSize: 24 }])} /><Text style={g.winLabel}>WIN</Text></View>}
         {play && (play.rules.turboAllowed || play.rules.autoplay.enabled) && <View style={g.side}>
           {play.rules.autoplay.enabled && <Tap haptic="select" accessibilityLabel={auto ? 'Stop autoplay' : 'Autoplay'} accessibilityState={{ selected: auto }}
             disabled={!auto && (busy || !!spin?.disabled)} onPress={() => auto ? stopAuto() : setPicking(true)}
             style={[g.small, { borderColor: theme.frame }, auto && { backgroundColor: theme.frame }, !auto && (busy || spin?.disabled) && { opacity: .45 }]}>
-            <Text style={[g.smallText, auto && { color: '#100418' }]}>{auto ? '■' : 'AUTO'}</Text></Tap>}
+            <Text style={[g.smallText, { fontSize: 11 }, auto && { color: '#100418' }]}>{auto ? '■' : 'AUTO'}</Text></Tap>}
           {play.rules.turboAllowed && <Tap haptic="select" accessibilityLabel={play.turbo ? 'Turbo on' : 'Turbo off'} accessibilityState={{ selected: play.turbo }}
             onPress={() => play.setTurbo(!play.turbo)} style={[g.small, { borderColor: theme.frame }, play.turbo && { backgroundColor: theme.accent }]}>
-            <Text style={[g.smallText, { fontSize: 11 }, play.turbo && { color: '#100418' }]}>TURBO</Text></Tap>}
+            <Text style={[g.smallText, play.turbo && { color: '#100418' }]}>⚡</Text></Tap>}
         </View>}
-        {spinButton && <View style={{ marginRight: 4 }}><SpinButton label={spinButton.label} size={spinSize} ring={theme.accent} busy={spinButton.busy} disabled={spinButton.disabled}
-          accessibilityLabel={spinButton.accessibilityLabel ?? spinButton.label} onPress={spinButton.onPress} /></View>}
+        {spinButton && <SpinPill label={spinButton.label} height={pillHeight} busy={spinButton.busy} disabled={spinButton.disabled}
+          holdForAuto={!!play?.rules.autoplay.enabled && !auto} accessibilityLabel={spinButton.accessibilityLabel ?? spinButton.label} onPress={spinButton.onPress}
+          onLongPress={play?.rules.autoplay.enabled && !auto && !busy && !spin?.disabled ? () => setPicking(true) : undefined} />}
       </>}
     </LinearGradient>
     </LinearGradient>
@@ -147,6 +151,13 @@ export function GameShell({ game, balance, onBack, backDisabled, status, notice,
   </LinearGradient>;
 }
 
+/** The message plaque across the top of the game, in the game's frame colour. */
+function Plaque({ text, frame }: { text: string; frame: string }) {
+  return <LinearGradient colors={['#5a1a8a', '#2a0848', '#3a0c5e']} start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }} style={[g.plaque, { borderColor: frame }]}>
+    <Text style={g.plaqueText} accessibilityLiveRegion="polite" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={.65}>{text}</Text>
+  </LinearGradient>;
+}
+
 /** A row of the paytable in the info sheet. */
 export function PayRow({ label, pays }: { label: React.ReactNode; pays: string }) {
   return <View style={g.payRow}>{typeof label === 'string' ? <Text style={g.payLabel}>{label}</Text> : label}<Text style={g.payValue}>{pays}</Text></View>;
@@ -157,12 +168,12 @@ export function Rules({ rules }: { rules?: string[] }) {
 
 const g = StyleSheet.create({
   root: { flex: 1 },
-  top: { height: 62, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 10 },
+  top: { height: 56, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 10 },
   round: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', borderWidth: 2, backgroundColor: '#00000066' },
   roundText: { color: '#fff', fontSize: 22, fontWeight: '900' },
   info: { color: '#fff', fontSize: 22, fontWeight: '900', fontStyle: 'italic' },
-  side: { gap: 6, alignItems: 'center' },
-  small: { minWidth: 48, height: 44, paddingHorizontal: 8, borderRadius: 22, alignItems: 'center', justifyContent: 'center', borderWidth: 2, backgroundColor: '#00000066' },
+  side: { flexDirection: 'row', gap: 6, alignItems: 'center' },
+  small: { minWidth: 44, height: 44, paddingHorizontal: 6, borderRadius: 22, alignItems: 'center', justifyContent: 'center', borderWidth: 2, backgroundColor: '#00000066' },
   smallText: { color: '#fff', fontSize: 13, fontWeight: '900', letterSpacing: 1 },
   picker: { alignSelf: 'center', marginTop: 'auto', marginBottom: 'auto', minWidth: 320, maxWidth: 480, padding: 18, gap: 12, borderRadius: 18, borderWidth: 2, backgroundColor: '#140826' },
   pickerTitle: { color: '#ffe58a', fontSize: 16, fontWeight: '900', letterSpacing: 3, textAlign: 'center' },
@@ -170,24 +181,29 @@ const g = StyleSheet.create({
   count: { minWidth: 60, minHeight: 52, borderRadius: 14, borderWidth: 2, alignItems: 'center', justifyContent: 'center', backgroundColor: '#ffffff12' },
   countText: { color: '#fff', fontSize: 20, fontWeight: '900' },
   pickerNote: { color: '#d8c8f0', fontSize: 12, textAlign: 'center' },
-  logo: { flex: 1, alignItems: 'center', overflow: 'hidden' },
+  logo: { alignItems: 'flex-start', overflow: 'hidden' },
+  plaqueSlot: { flex: 1, alignItems: 'center', minWidth: 0 },
+  plaqueRow: { alignItems: 'center', paddingHorizontal: 12, paddingBottom: 4 },
+  plaque: { maxWidth: '100%', minWidth: '60%', paddingHorizontal: 18, paddingVertical: 5, borderRadius: 8, borderWidth: 2, alignItems: 'center',
+    shadowColor: '#000', shadowOpacity: .5, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 6 },
+  plaqueText: { color: '#ffe58a', fontWeight: '900', fontSize: 14, letterSpacing: 1.5, textShadowColor: '#000', textShadowRadius: 3, textShadowOffset: { width: 0, height: 1 } },
   logoRow: { alignItems: 'center', paddingHorizontal: 12, paddingBottom: 4 },
   credits: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 40, paddingLeft: 4, paddingRight: 12, borderRadius: 20, borderWidth: 1.5, backgroundColor: '#00000088', maxWidth: 220 },
   coin: { width: 28, height: 28, borderRadius: 14, backgroundColor: c.gold, color: c.goldInk, textAlign: 'center', lineHeight: 28, fontWeight: '900', fontSize: 15, overflow: 'hidden' },
   creditsText: { color: '#fff', fontWeight: '900', fontSize: 16, flexShrink: 1 },
-  stage: { flex: 1, minHeight: 0, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },
+  stage: { flex: 1, minHeight: 0, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
   status: { textAlign: 'center', fontWeight: '900', fontSize: 14, letterSpacing: 2.5, paddingVertical: 2, textShadowColor: '#000', textShadowRadius: 6, textShadowOffset: { width: 0, height: 1 } },
   notice: { marginHorizontal: 10, marginBottom: 4, padding: 6, borderRadius: 10, backgroundColor: '#5a0d1ecc', borderWidth: 1, borderColor: c.bad },
   noticeText: { color: c.bad, fontSize: 12, textAlign: 'center' },
-  consoleRim: { marginHorizontal: 8, marginBottom: 8, padding: 2.5, borderRadius: 20,
+  consoleRim: { marginHorizontal: 6, marginBottom: 4, padding: 1.5, borderRadius: 16,
     shadowColor: '#ffb01f', shadowOpacity: .45, shadowRadius: 10, shadowOffset: { width: 0, height: 0 }, elevation: 8 },
-  console: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 10, paddingVertical: 3, borderRadius: 17.5 },
+  console: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 8, paddingVertical: 1, borderRadius: 14.5 },
   consoleStacked: { flexWrap: 'wrap', justifyContent: 'space-between' },
-  bet: { flex: 1, minWidth: 0 },
-  betStacked: { flexBasis: '100%', order: 3 } as object,
-  win: { alignItems: 'center', minWidth: 84, paddingHorizontal: 8 },
-  winLabel: { color: '#ff9a6a', fontSize: 11, fontWeight: '900', letterSpacing: 2 },
-  winValue: { fontSize: 22, fontWeight: '900' },
+  bet: { flexShrink: 1, minWidth: 0 },
+  betStacked: { flexBasis: '100%', order: 3, alignItems: 'center' } as object,
+  win: { flex: 1, alignItems: 'center', minWidth: 84, paddingHorizontal: 8 },
+  winLabel: { color: '#ffe58a', fontSize: 12, fontWeight: '900', letterSpacing: 3, marginTop: -2 },
+  winValue: { fontSize: 30, fontWeight: '900', textShadowColor: '#ff9a1a', textShadowRadius: 8, textShadowOffset: { width: 0, height: 0 } },
   spin: { overflow: 'hidden', alignItems: 'center', justifyContent: 'center', borderWidth: 4, shadowColor: '#ff9f1a', shadowOpacity: .7, shadowRadius: 10, shadowOffset: { width: 0, height: 0 }, elevation: 8 },
   spinText: { color: '#3b1600', fontWeight: '900', letterSpacing: 1 },
   shade: { flex: 1, backgroundColor: '#000000cc', alignItems: 'center', justifyContent: 'center', padding: 16 },

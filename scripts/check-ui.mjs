@@ -651,11 +651,14 @@ else {
 }
 await audit('13-landscape-game')
 
-// The bet is set with MIN, −, +, MAX and a picker of every allowed bet: nobody types a number.
+// The bet is set with − and + either side of BET, and the picker behind the amount (every allowed bet, MIN and MAX), as
+// on the cabinets: nobody types a number.
 const shownBet = async () => (await page.getByLabel(/^Bet [0-9.]+, choose a bet$/).first().getAttribute('aria-label')).match(/[0-9.]+/)[0]
-await page.getByLabel('Maximum bet').first().click()
+await page.getByLabel(/^Bet [0-9.]+, choose a bet$/).first().click()
+await page.getByLabel('Maximum bet, from the picker').first().click()
 if (await shownBet() !== '50.00') findings.push(`bet bar: MAX set ${await shownBet()}, not the game's 50.00`)
-await page.getByLabel('Minimum bet').first().click()
+await page.getByLabel(/^Bet [0-9.]+, choose a bet$/).first().click()
+await page.getByLabel('Minimum bet, from the picker').first().click()
 if (await shownBet() !== '0.10') findings.push(`bet bar: MIN set ${await shownBet()}`)
 await page.getByLabel('Increase bet').first().click()
 if (await shownBet() !== '0.20') findings.push(`bet bar: + went to ${await shownBet()}, not the next size 0.20`)

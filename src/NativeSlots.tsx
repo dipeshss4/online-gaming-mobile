@@ -108,7 +108,7 @@ export function NativeSlots({ game, token, userId, initialBalance, onClose, onSe
     </>}>
     {stage => {
       // Three reels, as large as the stage allows: three rows high, three reels (and the cabinet's border) wide.
-      const cellHeight = Math.max(44, Math.floor(Math.min((stage.height - 38) / 3, (stage.width - 84) / 3.9)));
+      const cellHeight = Math.max(44, Math.floor(Math.min((stage.height - 30) / 3, (stage.width - 84) / 3.9)));
       const theme = themeOf(game), strip = game.engine?.symbols?.length ? game.engine.symbols : ['7', 'BAR', 'CHERRY'];
       const paid = !!settled && result.payout > 0;
       return <MarqueeFrame colors={grid ? ['#ffd08a', '#a8300f', '#4a0d04'] : game.presentation?.skin === 'fruit' ? ['#b4ffd0', '#0b7a5a', '#043a24'] : ['#fff1b0', '#b06a0f', '#4a1a00']} excited={paid} reduced={reduced}>
