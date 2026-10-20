@@ -65,7 +65,7 @@ for folder, longest in (('assets/logos', 560), ('../frontend/public/art/logos', 
         logos[code] = round(art.width / art.height, 3)
     if logos: print('wrote', folder, len(logos), 'logos,', sum(os.path.getsize(os.path.join(out, f'{c}.png')) for c in logos) // 1024, 'KB')
 # Each game's own reel symbols, by render prefix and folder (MM_<NAME> to monsoon/, ...), trimmed to their art.
-SYMBOL_SETS = {'MM': 'monsoon', 'SG': 'sheriff', 'SS': 'stars-stripes', 'DW': 'diamond-wilds', 'IJ': 'inferno', 'PZ': 'piazza', 'TX': 'ten-x-triple', 'CW': 'carnival-wheel', 'DV': 'dynamite-vault', 'SD': 'simple-dollar'}
+SYMBOL_SETS = {'MM': 'monsoon', 'SG': 'sheriff', 'SS': 'stars-stripes', 'DW': 'diamond-wilds', 'IJ': 'inferno', 'PZ': 'piazza', 'TX': 'ten-x-triple', 'CW': 'carnival-wheel', 'DV': 'dynamite-vault', 'SD': 'simple-dollar', 'BH': 'blazing-hit', 'QH': 'quick-hit', 'WB': 'wild-buffalo'}
 # (The fish tables' creatures, bosses included, are rendered and packed by render-fish.py and pack-fish.py.)
 SYMBOL_SIZE = {}
 packed = 0

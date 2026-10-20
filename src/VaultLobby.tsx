@@ -30,7 +30,7 @@ const FAVORITES = 'lobby-favorites';
 
 export const sectionOf = (game: Game): Section =>
   game.engine?.layout === 'FISH' ? 'FISHING'
-    : ['REEL_3', 'GRID_3X3', 'VIDEO_5X3', 'CLASSIC_5L', 'FIRE_LINK', 'LINES_5X3', 'CASH_5X3', 'CLASSIC_3X3', 'WHEEL_5X3', 'WAYS_5X4', 'NUMBER_3'].includes(game.engine?.layout ?? '') ? 'SLOTS' : 'OTHER';
+    : ['REEL_3', 'GRID_3X3', 'VIDEO_5X3', 'CLASSIC_5L', 'FIRE_LINK', 'LINES_5X3', 'CASH_5X3', 'CLASSIC_3X3', 'WHEEL_5X3', 'WAYS_5X4', 'NUMBER_3', 'HIT_5X3', 'RISE_5X6'].includes(game.engine?.layout ?? '') ? 'SLOTS' : 'OTHER';
 
 /** Favourites outlive the visit: the phone's secure store, or the browser's storage in the web preview. */
 async function readFavorites(): Promise<string[]> {
