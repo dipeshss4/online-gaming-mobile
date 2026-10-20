@@ -82,6 +82,16 @@ const games = [
   { code: 'STARS_STRIPES_7S', name: "Stars & Stripes 7s", description: 'Classic reels.', minStake: 0.1, maxStake: 50, engineType: 'CLASSIC_3X3', featuredSymbol: '7',
     engine: { layout: 'CLASSIC_3X3', symbols: ['RED7', 'WHITE7', 'BLUE7', 'BAR3', 'BAR2', 'BAR1', 'BLANK'], payline: [], rules: ['Classic reels.'], lines: [[3, 4, 5]], paytable: [{ label: 'Red, white and blue 7s in order', pattern: ['RED7', 'WHITE7', 'BLUE7'], multiplier: 250 }, { label: 'Any three bars', pattern: ['BAR1|BAR2|BAR3', 'BAR1|BAR2|BAR3', 'BAR1|BAR2|BAR3'], multiplier: 5 }] },
     presentation: { badge: 'NEW · CLASSIC' } },
+  { code: 'WILD_BUFFALO', name: "Wild Buffalo", description: 'One line.', minStake: 0.1, maxStake: 50, engineType: 'CLASSIC_3X3', featuredSymbol: 'BUFFALO',
+    engine: { layout: 'CLASSIC_3X3', symbols: ['BAGS', 'BAR3', 'BAR2', 'BAR1', 'BUFFALO', 'A', 'K', 'Q', 'J', 'TEN', 'SCATTER'], payline: [], rules: ['One line.'], lines: [[3, 4, 5]],
+      art: { freeSpins: '10,10,10', freeMultiplier: '1', freeNote: '3 or more anywhere: 10 free games with the BULL' },
+      paytable: [{ label: 'Three BULLs', pattern: ['WILD2', 'WILD2', 'WILD2'], multiplier: 250 }, { label: 'Three money bags', pattern: ['BAGS', 'BAGS', 'BAGS'], multiplier: 250 },
+        { label: 'Three triple BARs', pattern: ['BAR3', 'BAR3', 'BAR3'], multiplier: 100 }, { label: 'Three double BARs', pattern: ['BAR2', 'BAR2', 'BAR2'], multiplier: 75 },
+        { label: 'Three single BARs', pattern: ['BAR1', 'BAR1', 'BAR1'], multiplier: 50 }, { label: 'Any three BARs', pattern: ['BAR1|BAR2|BAR3', 'BAR1|BAR2|BAR3', 'BAR1|BAR2|BAR3'], multiplier: 15 },
+        { label: 'Three buffalo', pattern: ['BUFFALO', 'BUFFALO', 'BUFFALO'], multiplier: 10 }, { label: 'Three aces', pattern: ['A', 'A', 'A'], multiplier: 5 },
+        { label: 'Three kings', pattern: ['K', 'K', 'K'], multiplier: 4 }, { label: 'Three queens', pattern: ['Q', 'Q', 'Q'], multiplier: 3 },
+        { label: 'Three jacks', pattern: ['J', 'J', 'J'], multiplier: 2 }, { label: 'Three 10s', pattern: ['TEN', 'TEN', 'TEN'], multiplier: 1 }] },
+    presentation: { badge: 'BULL WILD' } },
   { code: 'QUICK_HIT', name: "Quick Hit", description: 'Rising curtains.', minStake: 0.2, maxStake: 20, engineType: 'RISE_5X6', featuredSymbol: 'QUICK',
     engine: { layout: 'RISE_5X6', symbols: ['INGOT', 'DRUM', 'CRACKER', 'PEACH', 'COIN', 'A', 'K', 'Q', 'J', '10', '9', 'QUICK', 'WILD', 'BONUS'], payline: [], rules: ['Curtains rise.'],
       lines: [], art: { quickPays: '1,3,10,40,100,500,1000', spins: '7,10,12,15,20' }, paytable: [] },
@@ -314,6 +324,14 @@ await page.route('**/api/**', async route => {
       const screen = ['COIN', 'COIN', 'COIN', 'JET', 'RING', 'YACHT', 'DOUBLE', 'YACHT', 'YACHT', 'YACHT', 'SILVER', 'GOLD', 'WATCH', 'LIMO', 'GOLD']
       return json({ requestId: body.requestId, betId: 'll1', gameCode: 'LUXURY_LIFE', symbols: screen, stake: body.stake,
         payout: 10.12, balance: 177.07, currency: 'USD', outcome: 'JACKPOT', multiplier: 67.47 })
+    }
+    if (path === '/api/games/WILD_BUFFALO/play') {
+      // Three aces on the line and three gold coins; then ten free games, the first with a BULL doubling three buffalo.
+      const base = ['SCATTER', 'K', 'BAR1', 'A', 'A', 'A', 'J', 'SCATTER', 'SCATTER']
+      const bull = ['TEN', 'Q', 'J', 'BUFFALO', 'WILD2', 'BUFFALO', 'K', 'BAR2', 'A']
+      const plain = ['TEN', 'Q', 'J', 'K', 'J', 'BAR1', 'A', 'BAR2', 'TEN']
+      const symbols = [...base, 'FREE:10', ...bull, ...Array.from({ length: 9 }, () => plain).flat()]
+      return json({ requestId: body.requestId, betId: 'wb1', gameCode: 'WILD_BUFFALO', symbols, stake: body.stake, payout: Math.round(25 * body.stake * 100) / 100, balance: 222.5, currency: 'USD', outcome: 'JACKPOT', multiplier: 25 })
     }
     if (path === '/api/games/QUICK_HIT/play') {
       // Curtains at 3, 5, 4, 6 and 3 rows; five QUICKs, BONUS on reels 2-4 and INGOTs across; the pick screen finds 7 first, then 7 free spins.
@@ -875,6 +893,24 @@ await page.getByRole('button', { name: /Tap to skip the count/ }).click({ timeou
 await page.getByRole('button', { name: /Tap to collect/ }).click({ timeout: 8000 }).catch(() => {})
 await audit('43-stars-stripes-done')
 console.log('## stars & stripes  (red, white and blue in order, 250x, 25.00)')
+await page.getByLabel('Back to lobby').first().click()
+
+await page.getByRole('tab', { name: 'SLOTS' }).click()
+await page.getByLabel("Play Wild Buffalo").first().click()
+await page.getByTestId('game-loading').waitFor({ state: 'detached', timeout: 15000 }).catch(() => {})
+await page.getByLabel('Spin').first().waitFor({ timeout: 15000 }).catch(() => findings.push("Wild Buffalo: the game did not open"))
+await audit('53-wild-buffalo')
+await page.getByRole('button', { name: 'Spin', exact: true }).click()
+await page.getByText(/THREE ACES/).first().waitFor({ timeout: 20000 }).catch(() => findings.push("Wild Buffalo: three aces never paid"))
+await page.screenshot({ path: `${OUT}/53-wild-buffalo-aces.png` })
+await page.getByText('10 FREE SPINS').first().waitFor({ timeout: 30000 }).catch(() => findings.push("Wild Buffalo: the free games never started"))
+await page.getByText(/THREE BUFFALO/).first().waitFor({ timeout: 30000 }).catch(() => findings.push("Wild Buffalo: the BULL never completed three buffalo"))
+await audit('53-wild-buffalo-free')
+await page.getByText('WIN 2.50').waitFor({ timeout: 90000 }).catch(() => findings.push("Wild Buffalo: the round never showed the server's 2.50"))
+await page.getByRole('button', { name: /Tap to skip the count/ }).click({ timeout: 8000 }).catch(() => {})
+await page.getByRole('button', { name: /Tap to collect/ }).click({ timeout: 8000 }).catch(() => {})
+await audit('53-wild-buffalo-done')
+console.log('## wild buffalo  (pay boards, three aces, three coins, ten free games with the BULL, 2.50)')
 await page.getByLabel('Back to lobby').first().click()
 
 await page.getByRole('tab', { name: 'SLOTS' }).click()

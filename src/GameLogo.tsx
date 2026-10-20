@@ -112,6 +112,7 @@ export function themeOf(game: Game): GameTheme {
   if (game.code === 'VEGAS_JACKPOT_DEVIL_HEART' || layout === 'CLASSIC_5L') return { background: ['#4a0a06', '#250404', '#120102'], frame: '#ff7a1a', accent: '#ffd23f', reels: '#1a0204', mood: 'embers' };
   if (game.code === 'STARS_STRIPES_7S') return { background: ['#14245a', '#0a1440', '#030820'], frame: '#e8ecf5', accent: '#ffe58a', reels: '#060c2a', mood: 'sparkle' };
   if (game.code === 'DIAMOND_WILDS') return { background: ['#12306a', '#081638', '#020818'], frame: '#9ae0ff', accent: '#ffe58a', reels: '#040a20', mood: 'sparkle' };
+  if (game.code === 'WILD_BUFFALO') return { background: ['#c8782a', '#6a3a10', '#2a1404'], frame: '#3ad86a', accent: '#ffe066', reels: '#f8e8d0', mood: 'sparkle' };
   if (game.code === 'TEN_X_TRIPLE') return { background: ['#3a1070', '#160630', '#06020e'], frame: '#9ae8ff', accent: '#ffe58a', reels: '#0e0420', mood: 'sparkle' };
   if (game.code === 'PIAZZA_7S') return { background: ['#0c6a2c', '#5a0a10', '#1a0204'], frame: '#ffffff', accent: '#ffe58a', reels: '#e9e5dc', mood: 'sparkle' };
   if (game.code === 'INFERNO_JACKPOT') return { background: ['#5a1206', '#250402', '#0e0101'], frame: '#ff8a2a', accent: '#ffd23f', reels: '#120201', mood: 'embers' };

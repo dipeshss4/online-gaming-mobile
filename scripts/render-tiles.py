@@ -732,9 +732,67 @@ QUICK_HIT = {'INGOT': gold_ingot, 'DRUM': lacquer_drum, 'CRACKER': firecrackers,
     'A': lambda: card_rank('A', (.7, .02, .05)), 'K': lambda: card_rank('K', (.02, .2, .6)), 'Q': lambda: card_rank('Q', (.35, .02, .55)),
     'J': lambda: card_rank('J', (.0, .4, .12)), '10': lambda: card_rank('10', (.75, .35, .0)), '9': lambda: card_rank('9', (.02, .45, .5)),
     'WILD': lucky_wild, 'QUICK': quick_plaque, 'BONUS': bonus_scroll}
+# ---------------------------------------------------------------- Wild Buffalo: the frontier cabinet's reels
+FUR = lambda: mat('Fur', (.055, .022, .008), rough=.8, bump=.35, bump_scale=45)
+MANE = lambda: mat('Mane', (.025, .012, .005), rough=.9, bump=.6, bump_scale=25)
+BONE = lambda: mat('Horn', (.92, .86, .72), rough=.35, coat=.4)
+def big_horns(y, span, scale):
+    """The shared horns, grown: a bison's are thick and long."""
+    before = set(bpy.context.scene.objects); horns(y, span, BONE())
+    for o in set(bpy.context.scene.objects) - before: o.scale = (scale, scale, scale)
+def bison_head():
+    """A bison looking out: a shaggy dark mane, a broad brown face, pale curved horns, a dark muzzle and bright eyes."""
+    sphere((0, .25, -.3), (1.25, 1.05, .8), MANE(), 48)
+    for x, y in ((-.75, .55), (.75, .55), (0, .95), (-.45, .9), (.45, .9)): sphere((x, y, -.05), (.42, .38, .35), MANE(), 24)
+    sphere((0, -.05, .25), (.72, .95, .6), FUR(), 48)
+    sphere((0, -.75, .55), (.5, .38, .38), mat('Muzzle', (.06, .035, .02), rough=.4, coat=.3), 32)
+    for x in (-.17, .17): sphere((x, -.8, .9), (.07, .05, .04), mat('Nostril', (0, 0, 0), rough=.6), 12)
+    for x in (-.38, .38):
+        sphere((x, .2, .75), (.11, .09, .07), mat('Eye', (.02, .01, .0), rough=.05, coat=1), 16)
+        sphere((x + .03, .23, .81), (.03, .03, .02), mat('Glint', (1, 1, 1), emission=(1, 1, 1), strength=2), 8)
+    big_horns(.3, 1.05, 1.9)
+    for x in (-1.05, 1.05): sphere((x, .25, .1), (.22, .12, .1), FUR(), 16)
+
+def bags_trio():
+    """Three canvas money bags, the middle one in front."""
+    for loc, size, rot in (((-.95, -.1, -.2), 1.3, 10), ((.95, -.1, -.2), 1.3, -10), ((0, -.25, .3), 1.55, 0)):
+        before = set(bpy.context.scene.objects); group(money_bag, loc, size, (0, 0, rot))
+        for o in set(bpy.context.scene.objects) - before:
+            if o.type == 'MESH' and o.data.materials and o.data.materials[0].name.startswith('Canvas'): add(o, mat('BagCanvas', (.11, .065, .025), rough=.75, bump=.2, bump_scale=30))
+
+def wood_bars(count):
+    """One, two or three weathered planks bound with rope, BAR burned into each."""
+    plank = mat('Plank', (.16, .075, .025), rough=.75, bump=.4, bump_scale=18)
+    ink = mat('Burnt', (.08, .04, .02), rough=.7)
+    gap, h = .1, .52
+    top = (count * h + (count - 1) * gap) / 2
+    for i in range(count):
+        y = top - h / 2 - i * (h + gap)
+        rounded_box((2.3, h, .22), .04, plank, loc=(0, y, 0))
+        text('BAR', .38, .03, .008, mat('BarBrand', (.95, .78, .45), rough=.4, emission=(1, .6, .2), strength=.15), loc=(0, y - .01, .12))
+        for x in (-.95, .95):
+            bpy.ops.mesh.primitive_torus_add(major_radius=.2, minor_radius=.04, location=(x, y, 0), rotation=(0, math.radians(90), 0)); add(bpy.context.object, mat('Rope', (.62, .48, .26), rough=.9))
+
+def dollar_coin():
+    """BONUS: a gold coin with a raised $."""
+    cash_coin()
+    text('$', 1.1, .08, .02, DARK_GOLD(), loc=(0, -.02, .12))
+
+def bull_wild():
+    """The BULL: a red medallion ringed in gold, a bison's horns over it and 2X across it; it doubles the line it completes."""
+    bpy.ops.mesh.primitive_cylinder_add(vertices=96, radius=1.1, depth=.26, location=(0, -.1, 0)); c = bpy.context.object
+    b = c.modifiers.new('Bevel', 'BEVEL'); b.width = .06; b.segments = 5; bpy.ops.object.shade_smooth(); add(c, GOLD())
+    bpy.ops.mesh.primitive_cylinder_add(vertices=96, radius=.92, depth=.28, location=(0, -.1, .04)); bpy.ops.object.shade_smooth(); add(bpy.context.object, mat('BullRed', (.6, .02, .02), rough=.12, coat=1))
+    big_horns(.6, .95, 1.6)
+    text('BULL', .42, .06, .015, mat('BullGold', (1, .82, .3), metallic=.6, rough=.2), loc=(0, .2, .2))
+    text('2X', .62, .09, .02, mat('BullTwo', (1, .9, .45), metallic=.5, rough=.15, emission=(1, .6, .1), strength=.4), loc=(0, -.42, .2))
+
+WILD_BUFFALO = {'BAGS': bags_trio, 'BAR3': lambda: wood_bars(3), 'BAR2': lambda: wood_bars(2), 'BAR1': lambda: wood_bars(1), 'BUFFALO': bison_head,
+    'A': lambda: card_rank('A', (.85, .45, .0)), 'K': lambda: card_rank('K', (.02, .25, .7)), 'Q': lambda: card_rank('Q', (.7, .02, .05)),
+    'J': lambda: card_rank('J', (.0, .45, .15)), 'TEN': lambda: card_rank('10', (.4, .05, .6)), 'SCATTER': dollar_coin, 'WILD2': bull_wild}
 # Each classic game's FREE SPINS scatter: the star coin with its ribbon (Seven Stars' scatter).
 for builds in (STARS_STRIPES, DIAMOND, INFERNO, TENX): builds['SCATTER'] = video_scatter
-CLASSIC_SETS = {'SS': STARS_STRIPES, 'DW': DIAMOND, 'IJ': INFERNO, 'PZ': PIAZZA, 'TX': TENX, 'CW': CARNIVAL, 'DV': DYNAMITE_VAULT, 'SD': SIMPLE_DOLLAR, 'BH': BLAZING, 'QH': QUICK_HIT}
+CLASSIC_SETS = {'SS': STARS_STRIPES, 'DW': DIAMOND, 'IJ': INFERNO, 'PZ': PIAZZA, 'TX': TENX, 'CW': CARNIVAL, 'DV': DYNAMITE_VAULT, 'SD': SIMPLE_DOLLAR, 'BH': BLAZING, 'QH': QUICK_HIT, 'WB': WILD_BUFFALO}
 
 
 # ---------------------------------------------------------------- the fish tables: bosses and seabeds
@@ -867,8 +925,7 @@ TILES = {
         (bar, (-1.8, .95, 0), 1.6, (0, 0, 10)), (lambda: devil_bar(3), (0, 1.15, .3), 2.1, (0, 0, 0)), (bar, (1.8, .95, 0), 1.6, (0, 0, -10)),
         (chips, (0, .15, .6), 1.2, (0, 0, 0))]),
     'WILD_BUFFALO': dict(bg=SUNSET, name='WILD\nBUFFALO', font='titan', pieces=[
-        (video_wild, (0, 1.2, .3), 2.4, (0, 0, 0)), (star, (-1.95, 1.0, 0), 1.4, (0, 0, 12)), (star, (1.95, 1.0, 0), 1.4, (0, 0, -12)),
-        (lux('COIN'), (0, .25, .6), 1.3, (0, 0, 0))]),
+        (bison_head, (0, 1.2, .3), 2.5, (0, 0, 0)), (bags_trio, (-2.0, .85, 0), 1.5, (0, 0, 10)), (dollar_coin, (2.0, .95, 0), 1.25, (0, 0, -12))]),
     'SIMPLE_DOLLAR': dict(bg=MONEY, name='SIMPLE\nDOLLAR', font='titan', outline=(.0, .08, .02), pieces=[
         (lux('COIN'), (0, 1.2, .3), 2.2, (0, 0, 0)), (lambda: lux_bars(GOLD()), (-1.9, .85, 0), 1.7, (0, 0, 10)), (lux('GOLD'), (1.95, .9, 0), 1.7, (0, 0, -8))]),
     'BLAZING_HIT': dict(bg=EMBER, name='BLAZING\nHIT', font='titan', pieces=[

@@ -20,6 +20,7 @@ const BY_KIND: Record<string, string[]> = {
   CLASSIC_3X3: ['A line pays when its three symbols match the paytable.'],
   STARS_STRIPES_7S: ['Red, white and blue 7s in that order pay 250x.', 'Any three of one colour pay: red, white or blue.'],
   DIAMOND_WILDS: ['Diamond wilds multiply: a 2X and a 3X make 6x.', 'Three diamonds pay three 7s, multiplied.'],
+  WILD_BUFFALO: ['Three money bags pay 250x; any three BARs pay 15x.', 'Three gold coins: 10 free games with the doubling BULL.'],
   TEN_X_TRIPLE: ['2X, 3X, 5X and 10X wilds multiply every line they complete.', 'Three scatters: 7 free spins with a middle reel of wilds.'],
   PIAZZA_7S: ['Green, white and red 7s in that order pay 2,500x.', 'The colours in order pay 20x, and three blanks give your bet back.'],
   INFERNO_JACKPOT: ['The fourth reel multiplies your win up to 10x.', 'Three JACKPOT flames pay 1,000x your bet.'],
