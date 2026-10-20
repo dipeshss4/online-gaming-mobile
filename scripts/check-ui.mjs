@@ -353,13 +353,15 @@ await page.route('**/api/**', async route => {
         payout: Math.round(32 * body.stake * 100) / 100, balance: 174.8, currency: 'USD', outcome: 'JACKPOT', multiplier: 32 })
     }
     if (path === '/api/games/LUXURY_LIFE/play' && luxuryFree) {
-      // Three KEYs (2x the bet) start 8 free spins; the third pays three coins on the top line, tripled: 2.80x.
+      // Three KEYs (2x the bet) start 10 free spins at 2x; the second lands two DOUBLEs (4x from then on) and the third
+      // pays three coins on the top line at 4x: 2.80x in all.
       luxuryFree = false
       const quiet = ['COIN', 'JET', 'RING', 'GOLD', 'LIMO', 'WATCH', 'SILVER', 'YACHT', 'COIN', 'JET', 'RING', 'GOLD', 'LIMO', 'WATCH', 'SILVER']
+      const gems = ['COIN', 'JET', 'RING', 'GOLD', 'LIMO', 'WATCH', 'DOUBLE', 'YACHT', 'DOUBLE', 'JET', 'CASH', 'GOLD', 'LIMO', 'WATCH', 'SILVER']
       const paying = ['COIN', 'COIN', 'COIN', 'JET', 'RING', 'WATCH', 'SILVER', 'YACHT', 'COIN', 'JET', 'RING', 'GOLD', 'LIMO', 'WATCH', 'SILVER']
       const base = ['KEY', 'JET', 'RING', 'GOLD', 'LIMO', 'WATCH', 'SILVER', 'KEY', 'COIN', 'JET', 'RING', 'GOLD', 'LIMO', 'WATCH', 'KEY']
       return json({ requestId: body.requestId, betId: 'llfree', gameCode: 'LUXURY_LIFE', stake: body.stake, payout: Math.round(2.8 * body.stake * 100) / 100, balance: 170.27, currency: 'USD',
-        outcome: 'BIG_WIN', multiplier: 2.8, symbols: [...base, 'FREE:8', ...Array.from({ length: 8 }, (_, i) => i === 2 ? paying : quiet).flat()] })
+        outcome: 'BIG_WIN', multiplier: 2.8, symbols: [...base, 'FREE:10', ...Array.from({ length: 10 }, (_, i) => i === 1 ? gems : i === 2 ? paying : quiet).flat()] })
     }
     if (path === '/api/games/LUXURY_LIFE/play' && luxuryRounds++ > 0) {
       // After the first round, quiet losses: the autoplay run plays on through them.
@@ -1341,21 +1343,25 @@ if (luxuryRounds !== settled) findings.push('controls: autoplay kept betting aft
 console.log(`## round controls  (turbo on, STOP rushed a round, autoplay played ${settled - beforeAuto} rounds and stopped)`)
 await page.getByLabel('Turbo on').click().catch(() => {})
 
-// Free spins: three KEYs glow, 8 FREE SPINS, the counter runs, the third spin's line shows ×3, and the server's total lands.
+// Free spins: three KEYs glow, 10 FREE SPINS AT 2X, two DOUBLEs drop into the tray (×4), the third spin's line shows ×4,
+// and the server's total lands.
 luxuryFree = true
 await page.getByRole('button', { name: 'Spin', exact: true }).click()
 // KEYs on reels 1 and 3: reels 4 and 5 hang on, glowing, before they land.
 await page.waitForTimeout(1500)
 await page.screenshot({ path: `${OUT}/37-anticipation.png` })
-await page.getByText('8 FREE SPINS', { exact: true }).waitFor({ timeout: 15000 }).catch(() => findings.push('free spins: no 8 FREE SPINS banner'))
+await page.getByText('10 FREE SPINS AT 2X', { exact: true }).waitFor({ timeout: 15000 }).catch(() => findings.push('free spins: no 10 FREE SPINS AT 2X banner'))
 await page.screenshot({ path: `${OUT}/37-free-spins-banner.png` })
-await page.getByText(/^FREE SPIN 3 \/ 8/).first().waitFor({ timeout: 30000 }).catch(() => findings.push('free spins: the counter never reached 3 / 8'))
-await page.getByText(/\(×3\)$/).first().waitFor({ timeout: 15000 }).catch(() => findings.push('free spins: the paying line was not marked ×3'))
+await page.getByText('+2 DIAMONDS · WINS ×4').first().waitFor({ timeout: 30000 }).catch(() => findings.push('free spins: two DOUBLEs did not raise the multiplier to ×4'))
+await page.getByLabel('2 diamonds collected, wins times 4').waitFor({ timeout: 5000 }).catch(() => findings.push('free spins: the tray did not hold the two diamonds'))
+await page.screenshot({ path: `${OUT}/37b-diamond-tray.png` })
+await page.getByText(/^FREE SPIN 3 \/ 10/).first().waitFor({ timeout: 30000 }).catch(() => findings.push('free spins: the counter never reached 3 / 10'))
+await page.getByText(/\(×4\)$/).first().waitFor({ timeout: 15000 }).catch(() => findings.push('free spins: the paying line was not marked ×4'))
 await page.screenshot({ path: `${OUT}/37a-free-spin-line.png` })
 await page.getByText('WIN 0.42').waitFor({ timeout: 60000 }).catch(() => findings.push("free spins: the round never showed the server's 0.42"))
 await page.getByRole('button', { name: /Tap to collect/ }).click({ timeout: 8000 }).catch(() => {})
 await audit('38-free-spins-done')
-console.log('## luxury life free spins  (three KEYs, 8 free spins, a tripled line, 0.42)')
+console.log('## luxury life free spins  (three KEYs, 10 free spins at 2x, two diamonds to ×4, a ×4 line, 0.42)')
 await page.getByLabel('Back to lobby').first().click()
 
 // Money Monsoon: three coins on reels one to four and the VAULT on reel five; it takes each coin and the round pays 4.80.

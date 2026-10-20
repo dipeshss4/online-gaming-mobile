@@ -518,8 +518,25 @@ def key_parts():
 
 def lux_key(): tilted(key_parts, (8, -10, 12))
 
+def cash_parts():
+    """CASH: a fanned stack of green banknotes, each with a pale panel and a printed $, under a gold paper band."""
+    note = mat('Note', (.02, .16, .05), rough=.45, coat=.3); panel = mat('Panel', (.32, .55, .3), rough=.5)
+    ink = mat('Ink', (.01, .07, .02), rough=.4)
+    for k, (dx, dz, turn) in enumerate(((-.12, -.18, -14), (.0, -.06, -5), (.1, .06, 4), (.0, .18, 0))):
+        z = k * .07
+        bill = rounded_box((2.3, 1.08, .05), .03, note, loc=(dx, dz, z)); bill.rotation_euler = (0, 0, math.radians(turn))
+        if k == 3:
+            rounded_box((1.9, .78, .02), .02, panel, loc=(dx, dz, z + .03))
+            sphere((dx, dz, z + .05), (.3, .3, .02), ink, 32)
+            text('$', .5, .02, .005, panel, loc=(dx, dz - .02, z + .07))
+            for x in (-.78, .78): text('100', .2, .01, .003, ink, loc=(dx + x, dz + .26, z + .05))
+    band = rounded_box((.46, 1.2, .5), .04, GOLD(), loc=(-.55, .05, .12))
+    text('$', .3, .02, .006, mat('BandInk', (.35, .2, .02), rough=.3), loc=(-.55, .05, .38))
+
+def lux_cash(): tilted(cash_parts, (-28, 0, 8))
+
 LUXURY = {'YACHT': lux_yacht, 'JET': lux_jet, 'LIMO': lux_limo, 'RING': lux_ring, 'WATCH': lux_watch,
-          'GOLD': lambda: lux_bars(GOLD()), 'COIN': lux_coin, 'SILVER': lambda: lux_bars(SILVER_METAL()), 'DOUBLE': lux_double, 'KEY': lux_key}
+          'GOLD': lambda: lux_bars(GOLD()), 'COIN': lux_coin, 'CASH': lux_cash, 'SILVER': lambda: lux_bars(SILVER_METAL()), 'DOUBLE': lux_double, 'KEY': lux_key}
 
 FIREBALLS = {'FIRE': ((.25, .01, 0), (1, .22, 0), (1, .78, .25)), 'MINI': ((.0, .12, .03), (.05, .7, .15), (.75, 1, .5)),
              'MINOR': ((.0, .03, .2), (.05, .3, 1), (.6, .9, 1)), 'MAJOR': ((.12, .0, .2), (.6, .05, .9), (1, .6, 1))}
