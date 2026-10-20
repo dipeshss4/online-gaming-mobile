@@ -82,6 +82,15 @@ const games = [
   { code: 'STARS_STRIPES_7S', name: "Stars & Stripes 7s", description: 'Classic reels.', minStake: 0.1, maxStake: 50, engineType: 'CLASSIC_3X3', featuredSymbol: '7',
     engine: { layout: 'CLASSIC_3X3', symbols: ['RED7', 'WHITE7', 'BLUE7', 'BAR3', 'BAR2', 'BAR1', 'BLANK'], payline: [], rules: ['Classic reels.'], lines: [[3, 4, 5]], paytable: [{ label: 'Red, white and blue 7s in order', pattern: ['RED7', 'WHITE7', 'BLUE7'], multiplier: 250 }, { label: 'Any three bars', pattern: ['BAR1|BAR2|BAR3', 'BAR1|BAR2|BAR3', 'BAR1|BAR2|BAR3'], multiplier: 5 }] },
     presentation: { badge: 'NEW · CLASSIC' } },
+  { code: 'QUICK_HIT', name: "Quick Hit", description: 'Rising curtains.', minStake: 0.2, maxStake: 20, engineType: 'RISE_5X6', featuredSymbol: 'QUICK',
+    engine: { layout: 'RISE_5X6', symbols: ['INGOT', 'DRUM', 'CRACKER', 'PEACH', 'COIN', 'A', 'K', 'Q', 'J', '10', '9', 'QUICK', 'WILD', 'BONUS'], payline: [], rules: ['Curtains rise.'],
+      lines: [], art: { quickPays: '1,3,10,40,100,500,1000', spins: '7,10,12,15,20' }, paytable: [] },
+    presentation: { badge: '7,776 WAYS' } },
+  { code: 'BLAZING_HIT', name: "Blazing Hit", description: 'Hits.', minStake: 0.25, maxStake: 25, engineType: 'HIT_5X3', featuredSymbol: '7',
+    engine: { layout: 'HIT_5X3', symbols: ['G7', 'R7', 'BAR3', 'BAR2', 'BAR1', 'APPLE', 'CHERRY', 'LEMON', 'WILD', 'HIT', 'FREE'], payline: [], rules: ['Hits.'],
+      lines: Array.from({ length: 25 }, (_, i) => [[1, 1, 1, 1, 1], [0, 0, 0, 0, 0], [2, 2, 2, 2, 2], [0, 1, 2, 1, 0], [2, 1, 0, 1, 2]][i % 5].map((row, reel) => row * 5 + reel)),
+      art: { hitPays: '1,3,10,30,80,150,500', freeGames: '10' }, paytable: [] },
+    presentation: { badge: 'HIT 500X' } },
   { code: 'SIMPLE_DOLLAR', name: "Simple Dollar", description: 'Numbers.', minStake: 0.1, maxStake: 20, engineType: 'NUMBER_3', featuredSymbol: '7',
     engine: { layout: 'NUMBER_3', symbols: ['1', '2', '5', '10', '0', '00', 'BLANK'], payline: [], rules: ['What you see is what you get.'], lines: [], art: { multipliers: '1,2,5,10' }, paytable: [] },
     presentation: { badge: 'NUMBER REELS' } },
@@ -305,6 +314,22 @@ await page.route('**/api/**', async route => {
       const screen = ['COIN', 'COIN', 'COIN', 'JET', 'RING', 'YACHT', 'DOUBLE', 'YACHT', 'YACHT', 'YACHT', 'SILVER', 'GOLD', 'WATCH', 'LIMO', 'GOLD']
       return json({ requestId: body.requestId, betId: 'll1', gameCode: 'LUXURY_LIFE', symbols: screen, stake: body.stake,
         payout: 10.12, balance: 177.07, currency: 'USD', outcome: 'JACKPOT', multiplier: 67.47 })
+    }
+    if (path === '/api/games/QUICK_HIT/play') {
+      // Curtains at 3, 5, 4, 6 and 3 rows; five QUICKs, BONUS on reels 2-4 and INGOTs across; the pick screen finds 7 first, then 7 free spins.
+      const screen = columns => Array.from({ length: 30 }, (_, i) => { const reel = i % 5, row = Math.floor(i / 5), at = row - (6 - columns[reel].length); return at < 0 ? '-' : columns[reel][at] })
+      const base = screen([['INGOT', 'QUICK', 'A'], ['K', 'QUICK', 'BONUS', 'INGOT', 'Q'], ['BONUS', 'INGOT', 'QUICK', '9'], ['J', 'QUICK', 'BONUS', 'INGOT', '10', 'QUICK'], ['PEACH', 'K', 'J']])
+      const plain = screen([['A', 'K', 'Q'], ['J', '10', '9', 'A'], ['K', 'Q', 'J', '10', '9'], ['A', 'K', 'Q', 'J', '10', '9'], ['DRUM', 'COIN', 'PEACH']])
+      const symbols = [...base, 'PICK:10,7,15,7,12,10,7', 'FREE:7', ...Array.from({ length: 7 }, () => plain).flat()]
+      return json({ requestId: body.requestId, betId: 'qh1', gameCode: 'QUICK_HIT', symbols, stake: body.stake, payout: Math.round(12 * body.stake * 100) / 100, balance: 212.4, currency: 'USD', outcome: 'BIG_WIN', multiplier: 12 })
+    }
+    if (path === '/api/games/BLAZING_HIT/play') {
+      // Five red 7s across the middle, three HITs and FREE on reels 1, 3, 5; then ten free games, one with two HITs.
+      const base = ['FREE', 'HIT', 'FREE', 'CHERRY', 'FREE', 'R7', 'R7', 'WILD', 'R7', 'R7', 'LEMON', 'HIT', 'APPLE', 'HIT', 'BAR1']
+      const plain = ['CHERRY', 'LEMON', 'APPLE', 'BAR1', 'BAR2', 'LEMON', 'APPLE', 'BAR3', 'CHERRY', 'G7', 'APPLE', 'BAR2', 'LEMON', 'BAR1', 'CHERRY']
+      const hits = ['CHERRY', 'HIT', 'APPLE', 'HIT', 'BAR2', 'LEMON', 'APPLE', 'BAR3', 'CHERRY', 'G7', 'APPLE', 'BAR2', 'LEMON', 'BAR1', 'CHERRY']
+      const symbols = [...base, 'FREE:10', ...hits, ...Array.from({ length: 9 }, () => plain).flat()]
+      return json({ requestId: body.requestId, betId: 'bh1', gameCode: 'BLAZING_HIT', symbols, stake: body.stake, payout: Math.round(15 * body.stake * 100) / 100, balance: 220.5, currency: 'USD', outcome: 'BIG_WIN', multiplier: 15 })
     }
     if (path === '/api/games/SIMPLE_DOLLAR/play') {
       // 1 · 0 · 0 makes 100, times the 2x multiplier reel: 200x the bet.
@@ -850,6 +875,45 @@ await page.getByRole('button', { name: /Tap to skip the count/ }).click({ timeou
 await page.getByRole('button', { name: /Tap to collect/ }).click({ timeout: 8000 }).catch(() => {})
 await audit('43-stars-stripes-done')
 console.log('## stars & stripes  (red, white and blue in order, 250x, 25.00)')
+await page.getByLabel('Back to lobby').first().click()
+
+await page.getByRole('tab', { name: 'SLOTS' }).click()
+await page.getByLabel("Play Quick Hit").first().click()
+await page.getByTestId('game-loading').waitFor({ state: 'detached', timeout: 15000 }).catch(() => {})
+await page.getByLabel('Spin').first().waitFor({ timeout: 15000 }).catch(() => findings.push("Quick Hit: the game did not open"))
+await audit('52-quick-hit')
+await page.getByRole('button', { name: 'Spin', exact: true }).click()
+await page.getByText('5 QUICK HIT').first().waitFor({ timeout: 20000 }).catch(() => findings.push("Quick Hit: five QUICKs never paid"))
+await page.screenshot({ path: `${OUT}/52-quick-hit-5.png` })
+await page.getByText('PICK A BOX · FIND 3 TO WIN').waitFor({ timeout: 30000 }).catch(() => findings.push("Quick Hit: the pick screen never opened"))
+await page.getByLabel('Box 1', { exact: true }).click({ timeout: 5000 }).catch(() => findings.push("Quick Hit: a pick box could not be tapped"))
+await audit('52-quick-hit-pick')
+await page.getByText(/^7 FREE SPINS$/).first().waitFor({ timeout: 40000 }).catch(() => findings.push("Quick Hit: the pick never awarded 7 free spins"))
+await page.waitForTimeout(3500)
+await audit('52-quick-hit-free')
+await page.getByText('WIN 2.40').waitFor({ timeout: 90000 }).catch(() => findings.push("Quick Hit: the round never showed the server's 2.40"))
+await page.getByRole('button', { name: /Tap to skip the count/ }).click({ timeout: 8000 }).catch(() => {})
+await page.getByRole('button', { name: /Tap to collect/ }).click({ timeout: 8000 }).catch(() => {})
+await audit('52-quick-hit-done')
+console.log('## quick hit  (curtains, five QUICKs, BONUS pick screen, seven free spins, 2.40)')
+await page.getByLabel('Back to lobby').first().click()
+
+await page.getByRole('tab', { name: 'SLOTS' }).click()
+await page.getByLabel("Play Blazing Hit").first().click()
+await page.getByTestId('game-loading').waitFor({ state: 'detached', timeout: 15000 }).catch(() => {})
+await page.getByLabel('Spin').first().waitFor({ timeout: 15000 }).catch(() => findings.push("Blazing Hit: the game did not open"))
+await audit('51-blazing')
+await page.getByRole('button', { name: 'Spin', exact: true }).click()
+await page.getByText('OF A').first().waitFor({ timeout: 20000 }).catch(() => findings.push("Blazing Hit: 5 OF A KIND never slammed in"))
+await page.screenshot({ path: `${OUT}/51-blazing-5.png` })
+await page.getByText(/10 FREE SPIN/).first().waitFor({ timeout: 30000 }).catch(() => findings.push("Blazing Hit: the free games never started"))
+await page.waitForTimeout(4000)
+await audit('51-blazing-free')
+await page.getByText('WIN 3.75').waitFor({ timeout: 90000 }).catch(() => findings.push("Blazing Hit: the round never showed the server's 3.75"))
+await page.getByRole('button', { name: /Tap to skip the count/ }).click({ timeout: 8000 }).catch(() => {})
+await page.getByRole('button', { name: /Tap to collect/ }).click({ timeout: 8000 }).catch(() => {})
+await audit('51-blazing-done')
+console.log('## blazing hit  (5 of a kind, three HITs, ten free games, 3.75)')
 await page.getByLabel('Back to lobby').first().click()
 
 await page.getByRole('tab', { name: 'SLOTS' }).click()

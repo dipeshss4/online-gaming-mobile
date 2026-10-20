@@ -34,7 +34,7 @@ const LOGOS: Record<string, Logo> = {
   ROULETTE: { kicker: 'EUROPEAN', title: 'ROULETTE', metal: GOLD, plaque: ['#0b3a22', '#031a0e'], frame: FRAME_GOLD, serif: true },
   ASCENT_CRASH: { kicker: 'ARCADE', title: 'ASCENT CRASH', metal: ICE, plaque: ['#0a1a4a', '#030818'], frame: FRAME_ICE },
   DRAGON_TIDE: { kicker: 'FISH TABLE', title: 'DRAGON TIDE', metal: GOLD, plaque: ['#04304a', '#010f1c'], frame: FRAME_ICE },
-  QUICK_HIT: { kicker: 'LIGHTNING', title: 'QUICK HIT', metal: ICE, plaque: ['#0a1a4a', '#030818'], frame: FRAME_GOLD },
+  QUICK_HIT: { kicker: 'RISING WAYS', title: 'QUICK HIT', metal: RUBY, plaque: ['#5a0408', '#1a0102'], frame: FRAME_GOLD },
   TEN_X_TRIPLE: { kicker: 'TRIPLE PAY', title: '10× TRIPLE', metal: GOLD, plaque: ['#4a0606', '#1a0101'], frame: FRAME_GOLD, serif: true },
   WILD_BUFFALO: { kicker: 'FRONTIER', title: 'WILD BUFFALO', metal: GOLD, plaque: ['#3a1e06', '#140a01'], frame: FRAME_GOLD },
   SIMPLE_DOLLAR: { kicker: 'SIMPLE', title: '$ DOLLAR', metal: JADE, plaque: ['#063a24', '#021a10'], frame: FRAME_GOLD, serif: true },
@@ -116,6 +116,8 @@ export function themeOf(game: Game): GameTheme {
   if (game.code === 'PIAZZA_7S') return { background: ['#0c6a2c', '#5a0a10', '#1a0204'], frame: '#ffffff', accent: '#ffe58a', reels: '#e9e5dc', mood: 'sparkle' };
   if (game.code === 'INFERNO_JACKPOT') return { background: ['#5a1206', '#250402', '#0e0101'], frame: '#ff8a2a', accent: '#ffd23f', reels: '#120201', mood: 'embers' };
   if (layout === 'CASH_5X3') return { background: ['#0a4a36', '#04201a', '#020c0a'], frame: '#f2c14a', accent: '#ffe58a', reels: '#04201a', mood: 'sparkle' };
+  if (layout === 'RISE_5X6') return { background: ['#1a0a3a', '#6a0610', '#2a0204'], frame: '#e8b04a', accent: '#ffd84a', reels: '#1a0420', mood: 'sparkle' };
+  if (layout === 'HIT_5X3') return { background: ['#5a1a06', '#2a0a04', '#0e0402'], frame: '#c8783a', accent: '#ffd84a', reels: '#2a2a30', mood: 'embers' };
   if (layout === 'NUMBER_3') return { background: ['#0c4a24', '#052a12', '#020e06'], frame: '#d8b44a', accent: '#ffd84a', reels: '#04120a', mood: 'sparkle' };
   if (layout === 'WAYS_5X4') return { background: ['#5a3a10', '#2a1606', '#0e0602'], frame: '#e8b04a', accent: '#ffd84a', reels: '#efe4c8', mood: 'sparkle' };
   if (layout === 'WHEEL_5X3') return { background: ['#6a0a14', '#2a0408', '#0e0103'], frame: '#ffd23f', accent: '#ffe58a', reels: '#14020a', mood: 'sparkle' };

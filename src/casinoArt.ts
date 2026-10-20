@@ -17,7 +17,7 @@ export const CASINO = {
 const BY_CODE: Record<string, number> = {
   LUXURY_LIFE: require('../assets/luxury/DOUBLE.png'), BREAK_THE_BANK: require('../assets/firelink/MAJOR.png'),
   VEGAS_JACKPOT_DEVIL_HEART: require('../assets/devil/JACKPOT.png'), BLAZING_HIT: require('../assets/devil/SEVEN.png'),
-  WILD_BUFFALO: require('../assets/video/WILD.png'), SIMPLE_DOLLAR: CASINO.coins, QUICK_HIT: CASINO.slot, TEN_X_TRIPLE: CASINO.chips,
+  WILD_BUFFALO: require('../assets/video/WILD.png'), SIMPLE_DOLLAR: CASINO.coins, QUICK_HIT: require('../assets/quick-hit/QUICK.png'), TEN_X_TRIPLE: CASINO.chips,
   LOTERIA_SCRATCH: CASINO.cards, TRIPLE_MATCH_SCRATCH: CASINO.scratch,
 };
 
