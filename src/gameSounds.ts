@@ -42,7 +42,7 @@ export const GAME_STYLES: Record<string, string> = {
   "HOT_7S": "Vegas swing",
   "FRUIT_RUSH": "tropical marimba",
   "ROULETTE": "Paris café waltz",
-  "QUICK_HIT": "lightning electro",
+  "QUICK_HIT": "lucky festival drums",
   "TEN_X_TRIPLE": "8-bit arcade",
   "WILD_BUFFALO": "frontier western",
   "SIMPLE_DOLLAR": "cash funk",
