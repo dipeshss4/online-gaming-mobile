@@ -416,6 +416,52 @@ def multiplier_plaque(label, colour):
 
 GREEN_ENAMEL = (.0, .32, .08)
 
+# ---------------------------------------------------------------- Blazing Hit
+def apple():
+    """A glossy red apple with a leaf."""
+    lathe([(0, -.95), (.55, -.9), (.95, -.45), (1.0, .1), (.85, .6), (.45, .9), (.12, .78), (0, .72)], mat('AppleRed', (.55, .01, .02), rough=.12, coat=1, sss=.1), thickness=.05)
+    for o in bpy.context.scene.objects:
+        if o.name.startswith('Lathe'): o.rotation_euler = (math.radians(-90), 0, 0)
+    tube([(0, .7, 0), (.06, 1.05, .05), (.12, 1.25, .05)], .05, STEM())
+    leaf((.35, 1.1, .1), -35, .7)
+
+def blazing_hit():
+    """The HIT: gold letters on a dark plaque, flames licking up its back."""
+    for x, sc, lean in ((-.9, .8, -.25), (-.3, 1.1, -.08), (.3, 1.15, .1), (.9, .85, .25)):
+        prism([(px + x, py + .1 * sc) for px, py in flame_shape(.45 * sc, 1.6 * sc, lean)], .08, -.35, FLAME(), .02)
+        prism([(px + x, py + .05 * sc) for px, py in flame_shape(.28 * sc, 1.1 * sc, lean)], .08, -.27, FLAME_MID(), .02)
+    rounded_box((2.6, 1.15, .28), .14, GOLD(), loc=(0, -.4, 0))
+    rounded_box((2.42, .98, .28), .12, mat('HitPlate', (.35, .03, .0), rough=.2, coat=1), loc=(0, -.4, .05))
+    text('HIT', .95, .12, .03, mat('HitGold', (1, .82, .3), rough=.15, coat=.6, emission=(1, .6, .1), strength=.35), loc=(0, -.43, .24))
+
+def winged_wild():
+    """The WILD: a gold plaque with WILD in red, broad gold wings spreading up from its sides."""
+    for side in (-1, 1):
+        for i in range(5):
+            a = math.radians(55 + i * 13)
+            length, width = 1.05 - i * .1, .2
+            cx, cy = side * .7, .15
+            tip = (cx + side * math.cos(a) * length, cy + math.sin(a) * length)
+            perp = (-math.sin(a) * width * side, math.cos(a) * width)
+            pts = [(cx, cy - .12), (tip[0] - perp[0] * .3, tip[1] - perp[1] * .3), (tip[0] + side * .08, tip[1] + .05), (cx + perp[0], cy + perp[1])]
+            prism(pts, .1, .0 - i * .02, GOLD(), .03)
+    rounded_box((2.0, 1.0, .26), .14, GOLD(), loc=(0, -.2, .02))
+    rounded_box((1.82, .84, .26), .12, mat('WildPlate', (.6, .0, .03), rough=.12, coat=1), loc=(0, -.2, .08))
+    text('WILD', .7, .09, .025, mat('WildGoldText', (1, .82, .32), rough=.15, coat=.6, emission=(1, .6, .1), strength=.3), loc=(0, -.22, .26))
+
+def fever_coin():
+    """FREE FEVER: a black and gold coin, FREE / FEVER / GAMES across it."""
+    bpy.ops.mesh.primitive_cylinder_add(vertices=96, radius=1.05, depth=.22, location=(0, 0, -.06)); c = bpy.context.object
+    b = c.modifiers.new('Bevel', 'BEVEL'); b.width = .06; b.segments = 5; bpy.ops.object.shade_smooth(); add(c, GOLD())
+    bpy.ops.mesh.primitive_cylinder_add(vertices=96, radius=.9, depth=.12, location=(0, 0, .04)); bpy.ops.object.shade_smooth(); add(bpy.context.object, mat('FeverBlack', (.08, .01, .01), rough=.45, coat=.2))
+    text('FREE', .3, .05, .012, GOLD(), loc=(0, .48, .12))
+    text('FEVER', .5, .07, .02, mat('FeverRed', (1, .25, .02), rough=.15, coat=.8, emission=(1, .35, .05), strength=.6), loc=(0, .02, .12))
+    text('GAMES', .3, .05, .012, GOLD(), loc=(0, -.46, .12))
+
+BLAZING = {'G7': lambda: colour_seven((.95, .62, .05)), 'R7': lambda: colour_seven(RED_ENAMEL), 'BAR3': lambda: classic_bars(3, (.7, .02, .05)),
+    'BAR2': lambda: classic_bars(2, (.02, .2, .6)), 'BAR1': lambda: classic_bars(1, (.05, .05, .07)), 'APPLE': apple, 'CHERRY': cherry, 'LEMON': lemon,
+    'WILD': winged_wild, 'HIT': blazing_hit, 'FREE': fever_coin}
+
 # ---------------------------------------------------------------- Simple Dollar: engraved banknote digits
 MONEY_GREEN = lambda: mat('MoneyGreen', (.0, .13, .04), rough=.16, coat=1, sss=.05)
 def money_digit(label):
@@ -606,7 +652,7 @@ TENX = {'WILD10': lambda: multiplier_plaque('10X', (.0, .45, .6)), 'WILD5': lamb
         'BAR2': lambda: classic_bars(2, (.03, .03, .05)), 'BAR1': lambda: classic_bars(1, (.03, .03, .05))}
 # Each classic game's FREE SPINS scatter: the star coin with its ribbon (Seven Stars' scatter).
 for builds in (STARS_STRIPES, DIAMOND, INFERNO, TENX): builds['SCATTER'] = video_scatter
-CLASSIC_SETS = {'SS': STARS_STRIPES, 'DW': DIAMOND, 'IJ': INFERNO, 'PZ': PIAZZA, 'TX': TENX, 'CW': CARNIVAL, 'DV': DYNAMITE_VAULT, 'SD': SIMPLE_DOLLAR}
+CLASSIC_SETS = {'SS': STARS_STRIPES, 'DW': DIAMOND, 'IJ': INFERNO, 'PZ': PIAZZA, 'TX': TENX, 'CW': CARNIVAL, 'DV': DYNAMITE_VAULT, 'SD': SIMPLE_DOLLAR, 'BH': BLAZING}
 
 
 # ---------------------------------------------------------------- the fish tables: bosses and seabeds
