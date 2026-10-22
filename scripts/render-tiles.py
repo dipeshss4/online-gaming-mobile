@@ -11,6 +11,7 @@ kicker lines.)
 Then scripts/pack-tiles.py writes them to assets/tiles/ (app) and frontend/public/art/tiles/ (website).
 """
 import bpy, math, os, random, sys
+from mathutils import Matrix
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 _source = open(os.path.join(HERE, 'render-casino.py')).read()
@@ -790,9 +791,88 @@ def bull_wild():
 WILD_BUFFALO = {'BAGS': bags_trio, 'BAR3': lambda: wood_bars(3), 'BAR2': lambda: wood_bars(2), 'BAR1': lambda: wood_bars(1), 'BUFFALO': bison_head,
     'A': lambda: card_rank('A', (.85, .45, .0)), 'K': lambda: card_rank('K', (.02, .25, .7)), 'Q': lambda: card_rank('Q', (.7, .02, .05)),
     'J': lambda: card_rank('J', (.0, .45, .15)), 'TEN': lambda: card_rank('10', (.4, .05, .6)), 'SCATTER': dollar_coin, 'WILD2': bull_wild}
+# ---------------------------------------------------------------- Fruit Rush: the fruit stand
+def pineapple():
+    """A pineapple: a golden diamond-scaled body under a crown of spiky leaves."""
+    skin = mat('PineSkin', (.9, .48, .02), rough=.35, coat=.4, bump=.4, bump_scale=10)
+    sphere((0, -.35, 0), (.72, .95, .62), skin, 64)
+    # The criss-cross of the skin: two sets of dark ridges round the body, each scale a raised golden bead.
+    ridge = mat('PineRidge', (.3, .12, .0), rough=.45)
+    for k in range(-4, 5):
+        for sign in (1, -1):
+            pts = [(.72 * math.sin(t) * math.sqrt(max(0, 1 - ((y + .35) / .95) ** 2)), y, .62 * math.cos(t) * math.sqrt(max(0, 1 - ((y + .35) / .95) ** 2)))
+                   for y, t in ((-1.15 + j * .16, sign * (k * .32 + (-1.15 + j * .16) * .9)) for j in range(13)) if abs(t) < 1.45]
+            if len(pts) > 2: tube(pts, .022, ridge)
+    bead = mat('PineBead', (1, .72, .12), rough=.3, coat=.5)
+    for row in range(6):
+        for i in range(-3, 4):
+            y = -1.05 + row * .3 + (i % 2) * .15; f = math.sqrt(max(0, 1 - ((y + .35) / .95) ** 2)); t = i * .32
+            if f > .3 and abs(t) < 1.2: sphere((.74 * f * math.sin(t), y, .64 * f * math.cos(t)), (.05, .05, .03), bead, 12)
+    crown = mat('PineLeaf', (.05, .38, .06), rough=.3, coat=.5)
+    for k, (a, length) in enumerate(((0, 1.35), (-24, 1.15), (24, 1.15), (-50, .95), (50, .95), (-12, 1.25), (12, 1.25), (-72, .7), (72, .7))):
+        o = sphere((math.sin(math.radians(a)) * length * .45, .5 + math.cos(math.radians(a)) * length * .45, -.05 * (k % 2)), (.13, length * .55, .05), crown, 24)
+        o.rotation_euler = (0, 0, math.radians(-a))
+
+def plum():
+    """A plum: a deep violet fruit with a soft bloom, its cleft down one side, a stem and a leaf."""
+    skin = mat('Plum', (.2, .0, .2), rough=.25, coat=.6, sss=.15)
+    sphere((0, -.05, 0), (.92, .98, .85), skin, 64)
+    tube([(.05, .1, .82), (.0, -.4, .86), (-.05, -.85, .5)], .025, mat('PlumCleft', (.12, .0, .12), rough=.3))
+    tube([(0, .88, .1), (.08, 1.15, .1), (.2, 1.3, .05)], .045, STEM())
+    leaf((.5, 1.12, .15), -20, .55)
+
+def dragon_fruit():
+    """A dragon fruit: a hot pink bulb with green-tipped scales curling up from it."""
+    skin = mat('DragonSkin', (.85, .02, .35), rough=.2, coat=.7, sss=.1)
+    sphere((0, -.1, 0), (.8, 1.0, .75), skin, 64)
+    tip = mat('DragonTip', (.25, .6, .05), rough=.3, coat=.4)
+    # Scales lie flat on the skin, each turned to face out from the fruit, pointing up, its tip green.
+    for k in range(14):
+        a = k * 2 * math.pi / 7 + (k // 7) * math.pi / 7; y = -.55 + (k // 7) * .62
+        f = math.sqrt(max(.05, 1 - ((y + .1) / 1.0) ** 2))
+        pos = Vector((.8 * f * math.cos(a), y, .75 * f * math.sin(a)))
+        normal = Vector((pos.x / .8 ** 2, (pos.y + .1) / 1.0 ** 2, pos.z / .75 ** 2)).normalized()
+        side = Vector((0, 1, 0)).cross(normal).normalized(); up = normal.cross(side)
+        o = sphere(pos + normal * .02, (.16, .36, .04), skin, 24)
+        o.rotation_euler = Matrix((side, up, normal)).transposed().to_euler()
+        sphere(pos + normal * .06 + up * .34, (.06, .08, .04), tip, 16)
+    for a in (-40, -20, 0, 20, 40):
+        o = sphere((math.sin(math.radians(a)) * .35, .95, 0), (.12, .42, .05), mat('DragonCrown', (.85, .05, .4), rough=.2, coat=.7), 20); o.rotation_euler = (0, 0, math.radians(-a))
+
+def lucky_star():
+    """The top prize: a gold star on a blue enamel disc ringed in gold, LUCKY across it."""
+    bpy.ops.mesh.primitive_cylinder_add(vertices=96, radius=1.12, depth=.2, location=(0, 0, -.25)); c = bpy.context.object
+    b = c.modifiers.new('Bevel', 'BEVEL'); b.width = .05; b.segments = 4; bpy.ops.object.shade_smooth(); add(c, GOLD())
+    bpy.ops.mesh.primitive_cylinder_add(vertices=96, radius=.98, depth=.22, location=(0, 0, -.22)); bpy.ops.object.shade_smooth()
+    add(bpy.context.object, mat('LuckyBlue', (.02, .12, .7), rough=.08, coat=1))
+    star()
+    for o in bpy.context.scene.objects:
+        if o.name.startswith('Star'): o.scale = (.82, .82, .82)
+    text('LUCKY', .36, .06, .015, mat('LuckyInk', (1, 1, 1), rough=.2, coat=.6, emission=(1, .9, .6), strength=.3), loc=(0, -.1, .4))
+
+def bonus_bell():
+    """BONUS: a gold bell with a red ribbon reading BONUS across its waist."""
+    bell()
+    rounded_box((2.5, .52, .14), .08, mat('BellRibbon', (.75, .0, .05), rough=.15, coat=1), loc=(0, -.25, .7))
+    text('BONUS', .4, .05, .012, mat('BellInk', (1, .85, .35), metallic=.6, rough=.2), loc=(0, -.27, .8))
+
+def gold_medal():
+    """The gold medal (wild in the medal games): a gold disc with a raised star on a blue and red ribbon."""
+    for side, colour in ((-1, (.02, .15, .65)), (1, (.7, .02, .05))):
+        o = prism([(0, .0), (side * .55, 1.35), (side * .15, 1.45), (side * -.2, .1)], .06, -.15, mat('Ribbon', colour, rough=.3, coat=.4), .02)
+    bpy.ops.mesh.primitive_cylinder_add(vertices=96, radius=.95, depth=.24, location=(0, -.3, 0)); c = bpy.context.object
+    b = c.modifiers.new('Bevel', 'BEVEL'); b.width = .07; b.segments = 5; bpy.ops.object.shade_smooth(); add(c, GOLD())
+    bpy.ops.mesh.primitive_cylinder_add(vertices=96, radius=.8, depth=.26, location=(0, -.3, .02)); bpy.ops.object.shade_smooth(); add(bpy.context.object, SATIN_GOLD())
+    bpy.ops.mesh.primitive_torus_add(major_radius=.8, minor_radius=.045, location=(0, -.3, .14)); add(bpy.context.object, GOLD()); bpy.ops.object.shade_smooth()
+    pts = [((.32 if i % 2 == 0 else .13) * math.sin(i * math.pi / 5), -.02 + (.32 if i % 2 == 0 else .13) * math.cos(i * math.pi / 5)) for i in range(10)]
+    prism(pts, .06, .22, mat('MedalStar', (.75, .02, .05), rough=.15, coat=1), .015)
+    text('WILD', .42, .07, .02, mat('MedalInk', (.7, .02, .05), rough=.15, coat=1), loc=(0, -.5, .2))
+
+FRUIT_STAND = {'STAR': lucky_star, 'BAR': bar, 'SEVEN': lambda: colour_seven(RED_ENAMEL), 'DRAGON': dragon_fruit, 'MELON': watermelon,
+    'GRAPE': grape, 'PINEAPPLE': pineapple, 'PLUM': plum, 'ORANGE': orange, 'LEMON': lemon, 'CHERRY': cherry, 'SCATTER': bonus_bell, 'WILD1': gold_medal}
 # Each classic game's FREE SPINS scatter: the star coin with its ribbon (Seven Stars' scatter).
 for builds in (STARS_STRIPES, DIAMOND, INFERNO, TENX): builds['SCATTER'] = video_scatter
-CLASSIC_SETS = {'SS': STARS_STRIPES, 'DW': DIAMOND, 'IJ': INFERNO, 'PZ': PIAZZA, 'TX': TENX, 'CW': CARNIVAL, 'DV': DYNAMITE_VAULT, 'SD': SIMPLE_DOLLAR, 'BH': BLAZING, 'QH': QUICK_HIT, 'WB': WILD_BUFFALO}
+CLASSIC_SETS = {'SS': STARS_STRIPES, 'DW': DIAMOND, 'IJ': INFERNO, 'PZ': PIAZZA, 'TX': TENX, 'CW': CARNIVAL, 'DV': DYNAMITE_VAULT, 'SD': SIMPLE_DOLLAR, 'BH': BLAZING, 'QH': QUICK_HIT, 'WB': WILD_BUFFALO, 'FR': FRUIT_STAND}
 
 
 # ---------------------------------------------------------------- the fish tables: bosses and seabeds

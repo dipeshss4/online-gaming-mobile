@@ -32,12 +32,15 @@ const ART: Record<string, Record<string, number>> = {
     WILD3: require('../assets/diamond-wilds/WILD3.png'), WILD5: require('../assets/diamond-wilds/WILD5.png') },
   INFERNO_JACKPOT: { SCATTER: require('../assets/inferno/SCATTER.png'), JACKPOT: require('../assets/inferno/JACKPOT.png'), FIRE7: require('../assets/inferno/FIRE7.png'), SEVEN: require('../assets/inferno/SEVEN.png'),
     BAR1: require('../assets/inferno/BAR1.png'), BAR2: require('../assets/inferno/BAR2.png'), BAR3: require('../assets/inferno/BAR3.png') },
+  FRUIT_RUSH: { STAR: require('../assets/fruit-rush/STAR.png'), BAR: require('../assets/fruit-rush/BAR.png'), SEVEN: require('../assets/fruit-rush/SEVEN.png'), DRAGON: require('../assets/fruit-rush/DRAGON.png'), MELON: require('../assets/fruit-rush/MELON.png'), GRAPE: require('../assets/fruit-rush/GRAPE.png'), PINEAPPLE: require('../assets/fruit-rush/PINEAPPLE.png'), PLUM: require('../assets/fruit-rush/PLUM.png'), ORANGE: require('../assets/fruit-rush/ORANGE.png'), LEMON: require('../assets/fruit-rush/LEMON.png'), CHERRY: require('../assets/fruit-rush/CHERRY.png'), SCATTER: require('../assets/fruit-rush/SCATTER.png'), WILD1: require('../assets/fruit-rush/WILD1.png') },
   WILD_BUFFALO: { BAGS: require('../assets/wild-buffalo/BAGS.png'), BAR3: require('../assets/wild-buffalo/BAR3.png'), BAR2: require('../assets/wild-buffalo/BAR2.png'), BAR1: require('../assets/wild-buffalo/BAR1.png'), BUFFALO: require('../assets/wild-buffalo/BUFFALO.png'), A: require('../assets/wild-buffalo/A.png'), K: require('../assets/wild-buffalo/K.png'), Q: require('../assets/wild-buffalo/Q.png'), J: require('../assets/wild-buffalo/J.png'), TEN: require('../assets/wild-buffalo/TEN.png'), SCATTER: require('../assets/wild-buffalo/SCATTER.png'), WILD2: require('../assets/wild-buffalo/WILD2.png') },
   TEN_X_TRIPLE: { WILD10: require('../assets/ten-x-triple/WILD10.png'), WILD5: require('../assets/ten-x-triple/WILD5.png'), WILD3: require('../assets/ten-x-triple/WILD3.png'), WILD2: require('../assets/ten-x-triple/WILD2.png'), SEVEN: require('../assets/ten-x-triple/SEVEN.png'), BELL: require('../assets/ten-x-triple/BELL.png'), BAR3: require('../assets/ten-x-triple/BAR3.png'), BAR2: require('../assets/ten-x-triple/BAR2.png'), BAR1: require('../assets/ten-x-triple/BAR1.png'), SCATTER: require('../assets/ten-x-triple/SCATTER.png') },
   PIAZZA_7S: { GREEN7: require('../assets/piazza/GREEN7.png'), WHITE7: require('../assets/piazza/WHITE7.png'), RED7: require('../assets/piazza/RED7.png'),
     BAR1: require('../assets/piazza/BAR1.png'), BAR2: require('../assets/piazza/BAR2.png'), BAR3: require('../assets/piazza/BAR3.png') },
 };
-const LOOKS: Record<string, { frame: [string, string, string]; board: [string, string]; idle: string; boards?: boolean; freeLabel?: string; reel?: string }> = {
+const LOOKS: Record<string, { frame: [string, string, string]; board: [string, string]; idle: string; boards?: boolean | 'left'; freeLabel?: string; freeName?: string; reel?: string; slice?: boolean }> = {
+  // Fruit Rush: the whole paytable in one panel left of plum reels; a win slices each fruit in turn, left to right.
+  FRUIT_RUSH: { frame: ['#9aff3a', '#3a1250', '#0c2a06'], board: ['#3a1250', '#1e0830'], idle: 'LUCKY STARS PAY 250X', boards: 'left', freeLabel: 'MEDAL GAMES · WINS ×3', freeName: 'MEDAL GAMES', slice: true },
   // Wild Buffalo plays like its cabinet: the paytable hangs on wooden boards either side of cream reels.
   WILD_BUFFALO: { frame: ['#3ad86a', '#c8783a', '#3a1e06'], board: ['#f8e8d0', '#e8c48a'], idle: 'MONEY BAGS PAY 250X', boards: true, freeLabel: 'THE BULL DOUBLES', reel: '#fbf0dc' },
   STARS_STRIPES_7S: { frame: ['#ffffff', '#c0182a', '#0a1440'], board: ['#14245a', '#060c2a'], idle: 'RED, WHITE AND BLUE PAYS 250X' },
@@ -156,14 +159,14 @@ export function NativeClassicThree({ game, token, userId, initialBalance, onClos
       };
       if (!await playScreen(round.base, 1, true)) return;
       if (round.free.length) {
-        setScattersLit(true); sound.play('bigwin'); feel('heavy'); await show(`${round.free.length} FREE SPINS`, 1800); setScattersLit(false);
+        setScattersLit(true); sound.play('bigwin'); feel('heavy'); await show(`${round.free.length} ${look.freeName ?? 'FREE SPINS'}`, 1800); setScattersLit(false);
         for (let spin = 0; spin < round.free.length; spin++) {
           if (!alive.current) return;
           setFree({ spin: spin + 1, of: round.free.length }); setStatus(`FREE SPIN ${spin + 1} / ${round.free.length} · ${look.freeLabel ?? (freeMultiplier > 1 ? `EVERY WIN ×${freeMultiplier}` : 'WILD REEL')}`);
           if (!await playScreen(round.free[spin], freeMultiplier, false)) return;
           await wait(300);
         }
-        setFree(null); await show('FREE SPINS COMPLETE', 1500);
+        setFree(null); await show(`${look.freeName ?? 'FREE SPINS'} COMPLETE`, 1500);
       }
       if (anyJackpot) { sound.play('bigwin'); await show('JACKPOT!', 2200); }
       else if (data.multiplier >= 25) { sound.play('bigwin'); await show('MEGA WIN', 2000); }
@@ -210,21 +213,27 @@ export function NativeClassicThree({ game, token, userId, initialBalance, onClos
       <Rules rules={engine?.rules} />
     </>}>
     {stage => {
-      const side = multipliers.length ? 1.25 : 0, boardWidth = look.boards ? Math.min(130, stage.width * .16) : 0;
+      const side = multipliers.length ? 1.25 : 0, panel = look.boards === 'left', boardWidth = panel ? Math.min(180, stage.width * .22) : look.boards ? Math.min(130, stage.width * .16) : 0;
       // Six boards a side share the stage's height.
       const boardHeight = Math.max(30, Math.min(52, Math.floor((stage.height - 8 - 5 * 5) / 6)));
-      const cell = Math.max(44, Math.floor(Math.min((stage.height - 30) / ROWS, (stage.width - 60 - boardWidth * 2) / ((REELS + side) * 1.2))));
+      // One panel holds every pay, a row each, sharing the stage's height.
+      const panelRow = Math.max(20, Math.min(32, Math.floor((stage.height - 20) / 12)));
+      const cell = Math.max(44, Math.floor(Math.min((stage.height - 30) / ROWS, (stage.width - 60 - boardWidth * (panel ? 1 : 2)) / ((REELS + side) * 1.2))));
       const width = cell * 1.25;
       // The boards: the coin bonus and the top pays down the left, the rest down the right; the winning one lights up.
-      const rows = paytable.filter(row => !wildOnly(row)), half = Math.ceil((rows.length + 1) / 2) - 1;
+      const rows = paytable.filter(row => !wildOnly(row)), half = panel ? rows.length : Math.ceil((rows.length + 1) / 2) - 1;
       const showingLabel = shown === null ? null : wins.find(line => line.index === shown)?.label;
-      const boardRow = (key: string, icons: string[], any: boolean, amount: string, hit: boolean) => <View key={key} style={[k.board, { width: boardWidth, height: boardHeight }, hit && k.boardHit]}>
+      const boardRow = (key: string, icons: string[], any: boolean, amount: string, hit: boolean) => panel
+        ? <View key={key} style={[k.panelRow, { height: panelRow }, hit && k.panelHit]}>
+            <View style={k.boardIcons}>{icons.map((icon, i) => <Image key={i} source={art[icon]} style={{ width: panelRow * .78, height: panelRow * .78 }} resizeMode="contain" />)}</View>
+            <Text style={k.panelPay} numberOfLines={1} adjustsFontSizeToFit>{amount}</Text></View>
+        : <View key={key} style={[k.board, { width: boardWidth, height: boardHeight }, hit && k.boardHit]}>
         <View style={k.boardIcons}>{any && <Text style={k.boardAny}>ANY</Text>}{icons.map((icon, i) => <Image key={i} source={art[icon]} style={{ width: boardHeight * .38, height: boardHeight * .38 }} resizeMode="contain" />)}</View>
         <Text style={k.boardPay} numberOfLines={1} adjustsFontSizeToFit>{amount}</Text></View>;
       const boardOf = (row: Entry) => { const any = row.pattern[0]?.includes('|');
         return boardRow(row.label, row.pattern.map((token, i) => { const options = token.split('|'); return options[any ? i % options.length : 0]; }), !!any, cash(row.multiplier * perLine), showingLabel === row.label); };
       return <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-        {look.boards && <View style={k.boards}>{!!engine?.art?.freeSpins && boardRow('bonus', ['SCATTER', 'SCATTER', 'SCATTER'], false, 'BONUS', scattersLit)}{rows.slice(0, half).map(boardOf)}</View>}
+        {look.boards && <View style={panel ? [k.panel, { width: boardWidth }] : k.boards}>{!!engine?.art?.freeSpins && boardRow('bonus', ['SCATTER', 'SCATTER', 'SCATTER'], false, 'BONUS', scattersLit)}{rows.slice(0, half).map(boardOf)}</View>}
         <MarqueeFrame colors={look.frame} bulb="#fff3c0" excited={wins.length > 0} reduced={reduced}>
           <LinearGradient colors={look.board} style={k.cabinet}>
             <View style={k.reels}>{Array.from({ length: REELS }, (_, reel) => <SpinReel key={reel} index={reel} size={cell} width={width} reduced={reduced}
@@ -235,6 +244,7 @@ export function NativeClassicThree({ game, token, userId, initialBalance, onClos
               render={(symbol, size) => symbolArt(symbol, size)} />)}
               <Paylines geometry={{ left: 0, top: 0, width, height: cell, gap: 4 }}
                 lines={drawn.map(line => ({ color: c.gold, label: shown !== null ? lineLabel : undefined, cells: line.cells.map(index => [index % REELS, Math.floor(index / REELS)] as [number, number]) }))} />
+              {look.slice && !reduced && [...lit].map(index => <FruitSlice key={`${shown}-${index}`} left={(index % REELS) * (width + 4)} top={Math.floor(index / REELS) * cell} width={width} height={cell} delay={(index % REELS) * 300 + 250} />)}
             </View>
           </LinearGradient>
         </MarqueeFrame>
@@ -247,13 +257,35 @@ export function NativeClassicThree({ game, token, userId, initialBalance, onClos
               </Animated.View></View>
             : <Text style={[k.multiplierValue, { fontSize: cell * .55 }]}>×{multiplier}</Text>}
         </LinearGradient>}
-        {look.boards && <View style={k.boards}>{rows.slice(half).map(boardOf)}</View>}
+        {look.boards === true && <View style={k.boards}>{rows.slice(half).map(boardOf)}</View>}
       </View>;
     }}
   </GameShell>;
 }
 
+/** A win's slice: a white slash sweeps across the fruit, then it bursts in pink juice; each reel's a beat after the last. */
+function FruitSlice({ left, top, width, height, delay }: { left: number; top: number; width: number; height: number; delay: number }) {
+  const cut = useRef(new Animated.Value(0)).current, burst = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    const run = Animated.sequence([Animated.delay(delay), Animated.timing(cut, { toValue: 1, duration: 420, easing: Easing.out(Easing.quad), useNativeDriver: true }),
+      Animated.timing(burst, { toValue: 1, duration: 700, easing: Easing.out(Easing.quad), useNativeDriver: true })]);
+    run.start(); return () => run.stop();
+  }, [cut, burst, delay]);
+  const size = Math.max(width, height);
+  return <View pointerEvents="none" style={{ position: 'absolute', left, top, width, height, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }}>
+    <Animated.View style={{ position: 'absolute', width: size * .9, height: size * .9, borderRadius: size, backgroundColor: '#ff3a6a',
+      opacity: burst.interpolate({ inputRange: [0, .2, 1], outputRange: [0, .55, 0] }), transform: [{ scale: burst.interpolate({ inputRange: [0, 1], outputRange: [.3, 1.5] }) }] }} />
+    <Animated.View style={{ position: 'absolute', width: size * 1.6, height: 6, borderRadius: 3, backgroundColor: '#fff', shadowColor: '#ff7aa8', shadowOpacity: 1, shadowRadius: 8, shadowOffset: { width: 0, height: 0 },
+      opacity: cut.interpolate({ inputRange: [0, .2, .8, 1], outputRange: [0, 1, 1, 0] }),
+      transform: [{ rotate: '45deg' }, { translateX: cut.interpolate({ inputRange: [0, 1], outputRange: [-size, size] }) }] }} />
+  </View>;
+}
+
 const k = StyleSheet.create({
+  panel: { gap: 2, padding: 6, borderRadius: 12, borderWidth: 2, borderColor: '#ffc83a', backgroundColor: '#3a1458' },
+  panelRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6, paddingHorizontal: 6, borderRadius: 6, borderWidth: 1, borderColor: 'transparent' },
+  panelHit: { borderColor: '#ffe066', backgroundColor: '#ffd84a33' },
+  panelPay: { color: '#fff6d0', fontSize: 12, fontWeight: '900', fontVariant: ['tabular-nums'], flexShrink: 1 },
   cabinet: { overflow: 'hidden', padding: 6, borderRadius: 10 },
   reels: { flexDirection: 'row', gap: 4, justifyContent: 'center', alignSelf: 'center' },
   special: { flexDirection: 'row', alignItems: 'center', gap: 10 },
