@@ -984,9 +984,43 @@ JADE_FORTUNE = {'CRANE': crane, 'LION': lion_head, 'KOI': gold_koi, 'TURTLE': tu
     'J': lambda: card_rank('J', (.05, .2, .65)), '10': lambda: card_rank('10', (.7, .02, .05)), '9': lambda: card_rank('9', (.05, .5, .2)),
     'WILD': lambda: dragon_medallion('JADE', 'WILD'), 'COIN': jade_coin,
     **{f'D{face}': (lambda f=face: dragon_medallion(f)) for face in ('WHITE', 'RED', 'BLACK', 'BLUE', 'GOLD')}}
+# ---------------------------------------------------------------- Citrus Coast (30 lines)
+def bow_bell():
+    """The WILD: a gold bell tied with a green and red bow, WILD on a green plaque across its waist."""
+    bell()
+    for side in (-1, 1):
+        loop = sphere((side * .42, .95, .55), (.36, .2, .1), mat('BowRed', (.8, .02, .05), rough=.2, coat=1, sss=.1), 32); loop.rotation_euler = (0, 0, side * math.radians(20))
+        sphere((side * .3, .62, .5), (.1, .32, .06), mat('BowTail', (.75, .02, .04), rough=.2, coat=1), 24)
+    sphere((0, .95, .6), (.14, .12, .1), mat('BowKnot', (.05, .55, .15), rough=.2, coat=1), 24)
+    for x in (-.12, .12): sphere((x, 1.08, .66), (.06, .06, .06), mat('Holly', (.85, .02, .04), rough=.1, coat=1), 16)
+    rounded_box((2.2, .5, .14), .08, mat('WildGreen', (.02, .4, .12), rough=.15, coat=1), loc=(0, -.3, .7))
+    text('WILD', .42, .05, .012, mat('WildInk', (1, .88, .4), metallic=.6, rough=.2, emission=(1, .6, .1), strength=.25), loc=(0, -.32, .8))
+
+def triple_seven():
+    """The 777 scatter: a red 7 on a gold sunburst, 777 across a red ribbon below it."""
+    for i in range(12):
+        a = i * math.pi / 6
+        ray = prism([(0, 0), (math.cos(a - .12) * 1.15, math.sin(a - .12) * 1.15), (math.cos(a + .12) * 1.15, math.sin(a + .12) * 1.15)], .04, -.3, GOLD(), .01)
+    colour_seven(RED_ENAMEL)
+    rounded_box((2.3, .5, .14), .08, mat('SevensRibbon', (.7, .0, .04), rough=.15, coat=1), loc=(0, -.85, .5))
+    text('777', .44, .06, .015, mat('SevensInk', (1, .85, .35), metallic=.6, rough=.2), loc=(0, -.87, .6))
+
+def lucky_medallion():
+    """The LUCKY bonus: a gold medallion with a violet face, LUCKY across it, studded with gems."""
+    bpy.ops.mesh.primitive_cylinder_add(vertices=96, radius=1.15, depth=.28, location=(0, 0, -.05)); c = bpy.context.object
+    bv = c.modifiers.new('Bevel', 'BEVEL'); bv.width = .07; bv.segments = 5; bpy.ops.object.shade_smooth(); add(c, GOLD())
+    bpy.ops.mesh.primitive_cylinder_add(vertices=96, radius=.92, depth=.3, location=(0, 0, .02)); bpy.ops.object.shade_smooth()
+    add(bpy.context.object, mat('LuckyFace', (.3, .05, .65), rough=.1, coat=1))
+    for i in range(8):
+        a = i * math.pi / 4
+        sphere((math.cos(a) * 1.04, math.sin(a) * 1.04, .14), (.08, .08, .07), mat('Gem', [(1, .05, .3), (.1, .5, 1), (.1, .9, .4), (1, .8, .1)][i % 4], rough=0, coat=1), 16)
+    text('LUCKY', .44, .07, .02, mat('LuckyInk', (1, .85, .3), metallic=.6, rough=.15, emission=(1, .55, .1), strength=.3), loc=(0, -.02, .2))
+
+CITRUS_COAST = {'BAR': bar, 'CHERRY': cherry, 'LEMON': lemon, 'PLUM': plum, 'MELON': watermelon, 'GRAPE': grape, 'ORANGE': orange,
+    'WILD': bow_bell, 'SEVENS': triple_seven, 'LUCKY': lucky_medallion}
 # Each classic game's FREE SPINS scatter: the star coin with its ribbon (Seven Stars' scatter).
 for builds in (STARS_STRIPES, DIAMOND, INFERNO, TENX): builds['SCATTER'] = video_scatter
-CLASSIC_SETS = {'SS': STARS_STRIPES, 'DW': DIAMOND, 'IJ': INFERNO, 'PZ': PIAZZA, 'TX': TENX, 'CW': CARNIVAL, 'DV': DYNAMITE_VAULT, 'SD': SIMPLE_DOLLAR, 'BH': BLAZING, 'QH': QUICK_HIT, 'WB': WILD_BUFFALO, 'FR': FRUIT_STAND, 'JF': JADE_FORTUNE}
+CLASSIC_SETS = {'SS': STARS_STRIPES, 'DW': DIAMOND, 'IJ': INFERNO, 'PZ': PIAZZA, 'TX': TENX, 'CW': CARNIVAL, 'DV': DYNAMITE_VAULT, 'SD': SIMPLE_DOLLAR, 'BH': BLAZING, 'QH': QUICK_HIT, 'WB': WILD_BUFFALO, 'FR': FRUIT_STAND, 'JF': JADE_FORTUNE, 'CC': CITRUS_COAST}
 
 
 # ---------------------------------------------------------------- the fish tables: bosses and seabeds
