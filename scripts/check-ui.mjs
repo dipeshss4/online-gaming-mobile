@@ -37,6 +37,7 @@ const engine = {
   rules: ['Three reels and one center payline.', 'Payouts are total returns, including the stake.'],
   paytable: [{ label: 'Three 7s', multiplier: 50 }, { label: 'Any other three matching', multiplier: 5 }, { label: 'First two reels matching', multiplier: 1.5 }]
 }
+let jadeSelection = null
 const games = [
   { code: 'HOT_7S', name: 'Hot 7s', description: 'Turn up the heat on a classic three-reel cabinet.', minStake: 0.1, maxStake: 50, engineType: 'SLOT', featuredSymbol: '7', engine, presentation: { eyebrow: 'House original', tagline: 'Turn up the heat', badge: 'POPULAR', tileSubtitle: 'Slots · From 0.10 credits', collection: 'Originals' } },
   { code: 'FRUIT_RUSH', name: 'Fruit Rush', description: 'One line.', minStake: 0.1, maxStake: 50, engineType: 'CLASSIC_3X3', featuredSymbol: 'SEVEN',
@@ -44,6 +45,10 @@ const games = [
       art: { freeSpins: '10,10,10', freeMultiplier: '3', freeNote: '3 or more anywhere: 10 medal games, every win x3' },
       paytable: [{ label: 'Three lucky stars', pattern: ['STAR', 'STAR', 'STAR'], multiplier: 250 }, { label: 'Three BARs', pattern: ['BAR', 'BAR', 'BAR'], multiplier: 100 }, { label: 'Three 7s', pattern: ['SEVEN', 'SEVEN', 'SEVEN'], multiplier: 75 }, { label: 'Three dragon fruit', pattern: ['DRAGON', 'DRAGON', 'DRAGON'], multiplier: 50 }, { label: 'Three watermelons', pattern: ['MELON', 'MELON', 'MELON'], multiplier: 15 }, { label: 'Three grapes', pattern: ['GRAPE', 'GRAPE', 'GRAPE'], multiplier: 10 }, { label: 'Three pineapples', pattern: ['PINEAPPLE', 'PINEAPPLE', 'PINEAPPLE'], multiplier: 5 }, { label: 'Three plums', pattern: ['PLUM', 'PLUM', 'PLUM'], multiplier: 4 }, { label: 'Three oranges', pattern: ['ORANGE', 'ORANGE', 'ORANGE'], multiplier: 3 }, { label: 'Three lemons', pattern: ['LEMON', 'LEMON', 'LEMON'], multiplier: 2 }, { label: 'Three cherries', pattern: ['CHERRY', 'CHERRY', 'CHERRY'], multiplier: 1 }] },
     presentation: { eyebrow: 'House original', tagline: 'A fresh spin', badge: 'NEW', tileSubtitle: '10 MEDAL GAMES · WINS X3', collection: 'Originals' } },
+  { code: 'JADE_FORTUNE', name: 'Jade Fortune', description: '243 ways.', minStake: 0.3, maxStake: 30, engineType: 'WAYS_5X3', featuredSymbol: 'KOI',
+    engine: { layout: 'WAYS_5X3', symbols: ['CRANE', 'LION', 'KOI', 'TURTLE', 'ENVELOPE', 'A', 'K', 'Q', 'J', '10', '9', 'WILD', 'COIN'], payline: [], rules: ['Five reels of three rows pay 243 ways.'], lines: [],
+      art: { WHITE: '25:2/3/5', RED: '20:3/5/8', BLACK: '15:5/8/10', BLUE: '13:8/10/15', GOLD: '10:10/15/30' }, paytable: [] },
+    presentation: { eyebrow: 'House original', tagline: 'Choose your dragon', badge: 'NEW · 243 WAYS', tileSubtitle: 'PICK YOUR DRAGON', collection: 'Originals' } },
   { code: 'ROULETTE', name: 'Roulette', description: 'European single-zero table with multi-bet tickets.', minStake: 0.1, maxStake: 100, engineType: 'ROULETTE', engine: { ...engine, layout: 'ROULETTE' }, presentation: { tileSubtitle: 'Table · From 0.10 credits' } },
   { code: 'DRAGON_TIDE', name: 'Dragon Tide', description: 'Fish-table shooter.', minStake: 0.1, maxStake: 10, engineType: 'FISH', featuredSymbol: 'DRAGON',
     engine: { layout: 'FISH', symbols: ['SHRIMP', 'SHARK', 'DRAGON'], payline: [0, 1], rules: ['Each bullet costs the bet when it hits a creature.'],
@@ -328,6 +333,16 @@ await page.route('**/api/**', async route => {
       const screen = ['COIN', 'COIN', 'COIN', 'JET', 'RING', 'YACHT', 'DOUBLE', 'YACHT', 'YACHT', 'YACHT', 'SILVER', 'GOLD', 'WATCH', 'LIMO', 'GOLD']
       return json({ requestId: body.requestId, betId: 'll1', gameCode: 'LUXURY_LIFE', symbols: screen, stake: body.stake,
         payout: 10.12, balance: 177.07, currency: 'USD', outcome: 'JACKPOT', multiplier: 67.47 })
+    }
+    if (path === '/api/games/JADE_FORTUNE/play') {
+      // COINs on reels 1-3 start the free games, envelopes x4 pay two ways through the WILDs; the dragon is the one picked.
+      // The first free game: four KOI through a WILD at x15, and envelopes on reels 1 and 5 for x20.
+      jadeSelection = body.selection
+      const base = ['COIN', 'Q', 'WILD', 'Q', 'K', 'ENVELOPE', 'COIN', 'LION', 'WILD', 'J', 'Q', 'ENVELOPE', 'COIN', 'ENVELOPE', 'A']
+      const koi = ['KOI', 'KOI', 'WILD', 'KOI', 'A', 'ENVELOPE', '9', 'K', '10', 'ENVELOPE', 'J', 'Q', 'TURTLE', 'J', 'CRANE']
+      const plain = ['A', 'K', 'Q', 'J', '10', '9', 'CRANE', 'LION', 'TURTLE', 'KOI', 'K', 'A', '9', 'Q', 'J']
+      const symbols = [...base, `FREE:${body.selection}:10`, ...koi, 'X:15', 'E:20', '+0', ...Array.from({ length: 9 }, () => [...plain, 'X:10', 'E:0', '+0']).flat()]
+      return json({ requestId: body.requestId, betId: 'jf1', gameCode: 'JADE_FORTUNE', symbols, stake: body.stake, payout: Math.round(93.4 * body.stake * 100) / 100, balance: 248.02, currency: 'USD', outcome: 'JACKPOT', multiplier: 93.4 })
     }
     if (path === '/api/games/FRUIT_RUSH/play') {
       // Three watermelons on the line and three BONUS bells; then ten medal games, the first with a medal completing three cherries.
@@ -923,6 +938,28 @@ await page.getByRole('button', { name: /Tap to skip the count/ }).click({ timeou
 await page.getByRole('button', { name: /Tap to collect/ }).click({ timeout: 8000 }).catch(() => {})
 await audit('53-wild-buffalo-done')
 console.log('## wild buffalo  (pay boards, three aces, three coins, ten free games with the BULL, 2.50)')
+await page.getByLabel('Back to lobby').first().click()
+
+// Jade Fortune: pick the GOLD dragon, COINs on three reels, envelopes x4 two ways, ten free games with four KOI at x15.
+await page.getByRole('tab', { name: 'SLOTS' }).click()
+await page.getByLabel("Play Jade Fortune").first().click()
+await page.getByTestId('game-loading').waitFor({ state: 'detached', timeout: 15000 }).catch(() => {})
+await page.getByLabel('Spin').first().waitFor({ timeout: 15000 }).catch(() => findings.push("Jade Fortune: the game did not open"))
+await page.getByRole('radio', { name: /GOLD dragon/ }).click().catch(() => findings.push("Jade Fortune: the GOLD dragon could not be picked"))
+await audit('55-jade-fortune')
+await page.getByRole('button', { name: 'Spin', exact: true }).click()
+await page.getByText(/3 COIN REELS/).first().waitFor({ timeout: 20000 }).catch(() => findings.push("Jade Fortune: three COIN reels never paid"))
+await page.getByText(/ENVELOPE ×4 · 2 WAYS/).first().waitFor({ timeout: 20000 }).catch(() => findings.push("Jade Fortune: envelopes x4 never paid two ways"))
+await page.screenshot({ path: `${OUT}/55-jade-fortune-ways.png` })
+await page.getByText('10 FREE GAMES').first().waitFor({ timeout: 30000 }).catch(() => findings.push("Jade Fortune: the free games never started"))
+await page.getByText(/KOI ×4 · 1 WAY · 18\.00 \(WILD ×15\)/).first().waitFor({ timeout: 30000 }).catch(() => findings.push("Jade Fortune: four KOI never paid x15 through the WILD"))
+await audit('55-jade-fortune-free')
+await page.getByText('WIN 28.02').waitFor({ timeout: 90000 }).catch(() => findings.push("Jade Fortune: the round never showed the server's 28.02"))
+if (jadeSelection !== 'GOLD') findings.push(`Jade Fortune: the play sent dragon ${jadeSelection}, not GOLD`)
+await page.getByRole('button', { name: /Tap to skip the count/ }).click({ timeout: 8000 }).catch(() => {})
+await page.getByRole('button', { name: /Tap to collect/ }).click({ timeout: 8000 }).catch(() => {})
+await audit('55-jade-fortune-done')
+console.log('## jade fortune  (243 ways, GOLD dragon sent, three coin reels, envelopes two ways, ten free games, koi ×15, 28.02)')
 await page.getByLabel('Back to lobby').first().click()
 
 // Fruit Rush: the paytable panel, three watermelons sliced, three BONUS bells, ten medal games with a medal completing cherries ×3.

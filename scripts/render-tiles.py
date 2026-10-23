@@ -870,9 +870,123 @@ def gold_medal():
 
 FRUIT_STAND = {'STAR': lucky_star, 'BAR': bar, 'SEVEN': lambda: colour_seven(RED_ENAMEL), 'DRAGON': dragon_fruit, 'MELON': watermelon,
     'GRAPE': grape, 'PINEAPPLE': pineapple, 'PLUM': plum, 'ORANGE': orange, 'LEMON': lemon, 'CHERRY': cherry, 'SCATTER': bonus_bell, 'WILD1': gold_medal}
+# ---------------------------------------------------------------- Jade Fortune (243 ways)
+JADE_STONE = lambda: mat('Jade', (.04, .5, .26), rough=.1, coat=1, sss=.3)
+def crane():
+    """A red-crowned crane in flight, drawn flat to the reel: wings raised in a V with black flight feathers, a long
+    white neck reaching up to the right, a red crown and a gold beak, legs trailing behind."""
+    white, black = WHITE(), BLACK()
+    sphere((-.1, -.35, 0), (.75, .34, .3), white, 48)
+    for side in (-1, 1):
+        wing = [(.0 * side, -.2), (side * .55, .9), (side * 1.05, 1.3), (side * 1.2, .95), (side * .9, .3), (side * .35, -.35)]
+        prism(wing, .08, .05, white, .03)
+        prism([(side * .55, .9), (side * 1.05, 1.3), (side * 1.2, .95), (side * .95, .55)], .1, .08, black, .02)
+    tube([(.5, -.3, .05), (.95, -.05, .1), (1.15, .45, .12)], .1, white)
+    sphere((1.18, .55, .14), (.17, .15, .14), white, 32)
+    sphere((1.16, .66, .26), (.09, .06, .05), mat('Crown', (.85, .02, .05), rough=.2, coat=1), 16)
+    sphere((1.24, .58, .26), (.03, .03, .03), black, 12)
+    bpy.ops.mesh.primitive_cone_add(vertices=24, radius1=.055, radius2=0, depth=.5, location=(1.48, .5, .14)); b = bpy.context.object
+    b.rotation_euler = (0, math.radians(90), math.radians(-12)); add(b, GOLD())
+    prism([(-.75, -.25), (-1.2, -.05), (-1.15, -.55), (-.75, -.45)], .06, .04, black, .02)
+    for dy in (-.05, .05): tube([(-.6, -.55 + dy, -.05), (-1.1, -.85 + dy, -.05), (-1.45, -1.0 + dy, -.05)], .03, mat('Leg', (.25, .25, .28), rough=.5))
+
+def lion_head():
+    """A gold guardian lion's face: a ring of curled mane, jade eyes, a broad nose and an open red mouth."""
+    for i in range(16):
+        a = i * math.pi / 8; sphere((math.cos(a) * 1.0, math.sin(a) * 1.0, -.1), (.3, .3, .25), DARK_GOLD(), 24)
+    for i in range(10):
+        a = i * math.pi / 5 + .3; sphere((math.cos(a) * .72, math.sin(a) * .72, .05), (.22, .22, .2), GOLD(), 24)
+    sphere((0, 0, .05), (.78, .74, .5), GOLD(), 64)
+    for x in (-.32, .32):
+        sphere((x, .2, .45), (.15, .11, .08), JADE_STONE(), 24); sphere((x, .2, .5), (.06, .05, .04), BLACK(), 12)
+        sphere((x * 1.05, .4, .42), (.2, .07, .07), DARK_GOLD(), 16)
+    sphere((0, -.08, .55), (.22, .16, .14), DARK_GOLD(), 24)
+    sphere((0, -.42, .38), (.3, .14, .12), mat('Mouth', (.6, .02, .04), rough=.3, coat=.6), 24)
+    for x in (-.14, .14): sphere((x, -.36, .46), (.05, .07, .04), WHITE(), 12)
+    sphere((0, .78, .3), (.12, .12, .1), mat('Pearl', (1, .97, .9), rough=.15, coat=1), 16)
+
+def gold_koi():
+    """A leaping gold koi drawn flat to the reel: one scaled body arching up to the right, jade fins and a fanned tail."""
+    skin = mat('KoiGold', (1, .7, .2), metallic=1, rough=.25, bump=.5, bump_scale=140)
+    body = sphere((0, 0, 0), (1.05, .5, .38), skin, 64); body.rotation_euler = (0, 0, math.radians(25))
+    sphere((.82, .42, .08), (.36, .3, .3), skin, 48)
+    fin = mat('KoiFin', (.1, .65, .4), rough=.15, coat=.6, sss=.4)
+    prism([(-.85, -.35), (-1.65, .2), (-1.35, -.5), (-1.5, -1.15)], .06, 0, fin, .03)
+    prism([(-.15, .3), (.45, .55), (-.4, .95)], .05, 0, fin, .02)
+    prism([(.1, -.4), (.5, -.35), (0, -.9)], .05, .1, fin, .02)
+    sphere((.98, .52, .3), (.08, .08, .06), BLACK(), 16); sphere((1.0, .55, .35), (.025, .025, .02), WHITE(), 8)
+    for dz in (-.1, .1): tube([(1.08, .3, dz), (1.35, .05, dz * 2), (1.45, -.2, dz * 2)], .02, GOLD())
+    for i in range(4): sphere((1.35 + i * .12, .75 + i * .2, .1), (.05 + i * .015,) * 3, mat('Bubble', (.7, .95, 1), rough=0, coat=1), 16)
+
+def turtle_parts():
+    """A jade-shelled turtle: plates edged in gold, gold head, legs and tail."""
+    sphere((0, 0, 0), (1.05, 1.2, .55), JADE_STONE(), 64)
+    bpy.ops.mesh.primitive_torus_add(major_radius=1.0, minor_radius=.07, location=(0, 0, -.05)); t = bpy.context.object; t.scale = (1.05, 1.2, 1); add(t, GOLD())
+    for x, y in ((0, 0), (0, .55), (0, -.55), (.48, .28), (-.48, .28), (.48, -.28), (-.48, -.28)):
+        z = .55 * math.sqrt(max(0, 1 - (x / 1.05) ** 2 - (y / 1.2) ** 2)) + .02
+        bpy.ops.mesh.primitive_cylinder_add(vertices=6, radius=.24, depth=.08, location=(x, y, z)); h = bpy.context.object
+        add(h, mat('Plate', (.08, .62, .34), rough=.08, coat=1, sss=.2))
+        bpy.ops.mesh.primitive_torus_add(major_radius=.24, minor_radius=.02, major_segments=6, location=h.location); add(bpy.context.object, GOLD())
+    sphere((0, 1.45, .05), (.3, .35, .25), GOLD(), 32)
+    for x in (-.12, .12): sphere((x, 1.65, .18), (.05, .05, .04), BLACK(), 12)
+    for x, y in ((.85, .75), (-.85, .75), (.8, -.8), (-.8, -.8)): sphere((x, y, -.15), (.28, .2, .14), GOLD(), 24)
+    sphere((0, -1.35, -.1), (.1, .2, .08), GOLD(), 16)
+
+def turtle(): tilted(turtle_parts, (-20, 0, 0))
+
+def red_envelope():
+    """A red gift envelope: gold-edged lacquer, its flap folded down, a gold cash coin pressed on the front."""
+    rounded_box((1.5, 2.05, .12), .06, LACQUER(), loc=(0, 0, 0))
+    rounded_box((1.58, 2.13, .08), .06, GOLD(), loc=(0, 0, -.03))
+    prism([(-.75, 1.0), (.75, 1.0), (0, .25)], .04, .07, mat('Flap', (.45, .0, .02), rough=.12, coat=1), .01)
+    bpy.ops.mesh.primitive_cylinder_add(vertices=64, radius=.42, depth=.08, location=(0, -.15, .1)); bpy.ops.object.shade_smooth(); add(bpy.context.object, GOLD())
+    rounded_box((.22, .22, .12), .02, LACQUER(), loc=(0, -.15, .12))
+    for i in range(4):
+        a = i * math.pi / 2; rounded_box((.1, .1, .05), .02, DARK_GOLD(), loc=(math.cos(a) * .27, -.15 + math.sin(a) * .27, .15))
+
+DRAGON_FACES = {'JADE': ((.04, .5, .26), (.6, 1, .7)), 'WHITE': ((.85, .88, .9), (1, 1, 1)), 'RED': ((.75, .02, .04), (1, .4, .3)),
+                'BLACK': ((.03, .03, .05), (.5, .5, .6)), 'BLUE': ((.02, .2, .75), (.4, .7, 1)), 'GOLD': ((1, .7, .15), (1, .9, .5))}
+def dragon_medallion(face, label=None):
+    """A dragon coiled on a medallion: a gold rim round a face in the dragon's colour, the dragon's body a scaled coil
+    with its horned head rising in the middle. Labelled WILD for the reels; plain for the choice of free games."""
+    colour, glow = DRAGON_FACES[face]
+    bpy.ops.mesh.primitive_cylinder_add(vertices=96, radius=1.2, depth=.28, location=(0, 0, -.1)); c = bpy.context.object
+    bv = c.modifiers.new('Bevel', 'BEVEL'); bv.width = .07; bv.segments = 5; bpy.ops.object.shade_smooth(); add(c, GOLD())
+    bpy.ops.mesh.primitive_cylinder_add(vertices=96, radius=1.0, depth=.3, location=(0, 0, -.05)); bpy.ops.object.shade_smooth()
+    add(bpy.context.object, mat('Face' + face, colour, metallic=.6 if face == 'GOLD' else 0, rough=.12, coat=1, sss=.2 if face == 'JADE' else 0))
+    scale = DARK_GOLD if face == 'GOLD' else GOLD
+    body = [(math.cos(t) * (.75 - t * .07), math.sin(t) * (.75 - t * .07), .15 + t * .02) for t in [i * .25 for i in range(24)]]
+    tube(body, .13, scale())
+    for x, y, z in body[::2]: sphere((x, y, z + .08), (.08, .08, .05), mat('Scale' + face, glow, rough=.2, coat=.6), 12)
+    # The head, in profile facing right: a long snout, an open jaw, a fiery eye, swept-back horns and a spiked mane.
+    head = sphere((.12, .22, .5), (.42, .22, .2), scale(), 32); head.rotation_euler = (0, 0, math.radians(18))
+    jaw = sphere((.18, .02, .45), (.34, .1, .12), scale(), 24); jaw.rotation_euler = (0, 0, math.radians(-12))
+    sphere((.2, .13, .45), (.24, .06, .08), mat('Mouth', (.6, .02, .04), rough=.3), 16)
+    sphere((-.02, .32, .66), (.08, .06, .05), mat('Eye', (1, .15, .05), emission=(1, .2, .05), strength=2), 16)
+    for k, (x, y) in enumerate(((-.2, .38), (-.12, .42))):
+        bpy.ops.mesh.primitive_cone_add(vertices=16, radius1=.06, radius2=0, depth=.6, location=(x - .2, y + .12, .6 + k * .05)); h = bpy.context.object
+        h.rotation_euler = (0, math.radians(-70), math.radians(150 + k * 12)); add(h, scale())
+    for k in range(5):
+        bpy.ops.mesh.primitive_cone_add(vertices=12, radius1=.07, radius2=0, depth=.28, location=(-.3 - k * .1, .15 - k * .08, .5)); m = bpy.context.object
+        m.rotation_euler = (0, math.radians(-80), math.radians(200 + k * 10)); add(m, mat('Mane' + face, glow, rough=.25, coat=.5))
+    tube([(.5, .12, .5), (.75, .0, .55), (.9, .1, .6)], .018, scale()); tube([(.5, .08, .48), (.7, -.12, .5), (.82, -.2, .55)], .018, scale())
+    if label:
+        rounded_box((1.7, .5, .12), .1, mat('WildPlate', (.45, .0, .02), rough=.1, coat=1), loc=(0, -.82, .5))
+        text(label, .44, .07, .02, mat('WildText', (1, .88, .45), metallic=.5, rough=.15, emission=(1, .6, .1), strength=.3), loc=(0, -.84, .6))
+
+def jade_coin():
+    """The COIN scatter: a gold cash coin with a jade ring set round its square hole."""
+    lucky_coin()
+    bpy.ops.mesh.primitive_torus_add(major_radius=.55, minor_radius=.06, location=(0, 0, .14)); add(bpy.context.object, JADE_STONE()); bpy.ops.object.shade_smooth()
+
+JADE_FORTUNE = {'CRANE': crane, 'LION': lion_head, 'KOI': gold_koi, 'TURTLE': turtle, 'ENVELOPE': red_envelope,
+    'A': lambda: card_rank('A', (.75, .05, .1)), 'K': lambda: card_rank('K', (.05, .45, .25)), 'Q': lambda: card_rank('Q', (.85, .55, .0)),
+    'J': lambda: card_rank('J', (.05, .2, .65)), '10': lambda: card_rank('10', (.7, .02, .05)), '9': lambda: card_rank('9', (.05, .5, .2)),
+    'WILD': lambda: dragon_medallion('JADE', 'WILD'), 'COIN': jade_coin,
+    **{f'D{face}': (lambda f=face: dragon_medallion(f)) for face in ('WHITE', 'RED', 'BLACK', 'BLUE', 'GOLD')}}
 # Each classic game's FREE SPINS scatter: the star coin with its ribbon (Seven Stars' scatter).
 for builds in (STARS_STRIPES, DIAMOND, INFERNO, TENX): builds['SCATTER'] = video_scatter
-CLASSIC_SETS = {'SS': STARS_STRIPES, 'DW': DIAMOND, 'IJ': INFERNO, 'PZ': PIAZZA, 'TX': TENX, 'CW': CARNIVAL, 'DV': DYNAMITE_VAULT, 'SD': SIMPLE_DOLLAR, 'BH': BLAZING, 'QH': QUICK_HIT, 'WB': WILD_BUFFALO, 'FR': FRUIT_STAND}
+CLASSIC_SETS = {'SS': STARS_STRIPES, 'DW': DIAMOND, 'IJ': INFERNO, 'PZ': PIAZZA, 'TX': TENX, 'CW': CARNIVAL, 'DV': DYNAMITE_VAULT, 'SD': SIMPLE_DOLLAR, 'BH': BLAZING, 'QH': QUICK_HIT, 'WB': WILD_BUFFALO, 'FR': FRUIT_STAND, 'JF': JADE_FORTUNE}
 
 
 # ---------------------------------------------------------------- the fish tables: bosses and seabeds
