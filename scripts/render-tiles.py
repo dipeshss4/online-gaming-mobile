@@ -1018,9 +1018,121 @@ def lucky_medallion():
 
 CITRUS_COAST = {'BAR': bar, 'CHERRY': cherry, 'LEMON': lemon, 'PLUM': plum, 'MELON': watermelon, 'GRAPE': grape, 'ORANGE': orange,
     'WILD': bow_bell, 'SEVENS': triple_seven, 'LUCKY': lucky_medallion}
+# ---------------------------------------------------------------- Jungle Titan (1,600 ways)
+KHAKI = lambda: mat('Khaki', (.48, .36, .17), rough=.55, bump=.2, bump_scale=60)
+def pith_helmet():
+    """An explorer's pith helmet: a domed khaki crown, a wide brim, a dark band and a brass vent on top."""
+    sphere((0, .15, 0), (.95, .82, .7), KHAKI(), 64)
+    bpy.ops.mesh.primitive_cylinder_add(vertices=96, radius=1.45, depth=.1, location=(0, -.35, -.25)); b = bpy.context.object
+    b.scale = (1, .55, 1); bv = b.modifiers.new('Bevel', 'BEVEL'); bv.width = .04; bv.segments = 4; bpy.ops.object.shade_smooth(); add(b, KHAKI())
+    bpy.ops.mesh.primitive_torus_add(major_radius=.92, minor_radius=.08, location=(0, -.1, -.08)); t = bpy.context.object; t.scale = (1, .62, 1); add(t, mat('Band', (.18, .1, .04), rough=.4))
+    sphere((0, .55, .62), (.14, .14, .08), GOLD(), 24)
+
+def amber_fossil():
+    """A cut amber gem glowing from inside, a dark fossil insect caught in it."""
+    gem = mat('Amber', (1, .45, .02), rough=.05, coat=1, emission=(1, .4, 0), strength=.6)
+    g = gem.node_tree.nodes['Principled BSDF']; g.inputs['Transmission Weight'].default_value = .7; g.inputs['IOR'].default_value = 1.55
+    bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1, radius=1.1, location=(0, 0, 0)); o = bpy.context.object; o.scale = (1, 1.15, .6); add(o, gem)
+    bug = mat('Bug', (.06, .03, .01), rough=.4)
+    sphere((0, .1, .15), (.22, .38, .12), bug, 24); sphere((0, .55, .15), (.14, .14, .1), bug, 16)
+    for side in (-1, 1):
+        for k in range(3): tube([(side * .15, -.1 + k * .2, .15), (side * .5, -.25 + k * .25, .1)], .02, bug)
+        prism([(side * .1, .1), (side * .7, .45), (side * .6, -.05)], .01, .2, mat('Wing', (.4, .3, .1), rough=.2), .005)
+
+def golden_idol():
+    """A golden temple idol's head: a square jaw, a heavy brow, emerald eyes and a stepped crown."""
+    rounded_box((1.3, 1.5, .8), .2, GOLD(), loc=(0, -.1, 0))
+    rounded_box((1.5, .25, .9), .08, DARK_GOLD(), loc=(0, .35, .1))
+    for x in (-.32, .32): sphere((x, .12, .42), (.14, .1, .08), mat('Emerald', (.05, .8, .3), rough=0, coat=1), 24)
+    rounded_box((.25, .45, .3), .08, DARK_GOLD(), loc=(0, -.15, .45))
+    rounded_box((.8, .12, .2), .05, mat('IdolMouth', (.2, .08, .02), rough=.4), loc=(0, -.6, .42))
+    for k, w in enumerate((1.4, 1.0, .6)): rounded_box((w, .22, .7), .06, GOLD(), loc=(0, .75 + k * .24, 0))
+
+def box_camera():
+    """An old film camera: a black box, two film reels on top, a brass lens and a hand crank."""
+    rounded_box((1.7, 1.0, .9), .1, mat('CamBody', (.06, .06, .07), rough=.3, coat=.6), loc=(0, -.2, 0))
+    for x in (-.45, .45):
+        bpy.ops.mesh.primitive_cylinder_add(vertices=64, radius=.45, depth=.18, location=(x, .72, .1)); bpy.ops.object.shade_smooth(); add(bpy.context.object, mat('Reel', (.12, .12, .14), metallic=1, rough=.3))
+        bpy.ops.mesh.primitive_torus_add(major_radius=.45, minor_radius=.04, location=(x, .72, .2)); add(bpy.context.object, GOLD())
+        for k in range(3):
+            a = k * 2 * math.pi / 3; sphere((x + math.cos(a) * .24, .72 + math.sin(a) * .24, .22), (.08, .08, .03), mat('ReelHole', (.03, .03, .04)), 12)
+    bpy.ops.mesh.primitive_cylinder_add(vertices=64, radius=.32, depth=.6, location=(0, -.2, .6)); bpy.ops.object.shade_smooth(); add(bpy.context.object, GOLD())
+    sphere((0, -.2, .92), (.25, .25, .06), mat('Glass', (.4, .6, .9), rough=0, coat=1), 32)
+    tube([(.85, -.2, 0), (1.15, -.2, .1), (1.2, -.5, .1)], .05, GOLD())
+
+def steamship():
+    """The steamship, stretched upward so it fills a square cell instead of a thin strip."""
+    before = set(bpy.context.scene.objects); steamship_parts()
+    pivot = bpy.data.objects.new('ShipPivot', None); bpy.context.scene.collection.objects.link(pivot)
+    for o in set(bpy.context.scene.objects) - before - {pivot}:
+        if o.parent is None: o.parent = pivot
+    pivot.scale = (1, 1.7, 1)
+
+def steamship_parts():
+    """A steamship on the sea: a dark hull with a red waterline, a white deck house and three red funnels."""
+    prism([(-1.5, -.2), (1.6, -.2), (1.3, -.75), (-1.3, -.75)], .7, -.1, mat('Hull', (.05, .05, .08), rough=.3, coat=.6), .03)
+    rounded_box((2.7, .12, .72), .03, mat('Waterline', (.7, .05, .05), rough=.3), loc=(0, -.7, -.1))
+    rounded_box((1.9, .4, .5), .05, WHITE(), loc=(0, .05, -.1))
+    for x in (-.55, 0, .55):
+        bpy.ops.mesh.primitive_cylinder_add(vertices=32, radius=.16, depth=.7, location=(x, .55, -.1)); f = bpy.context.object
+        f.rotation_euler = (math.radians(-90), 0, 0); bpy.ops.object.shade_smooth(); add(f, mat('Funnel', (.75, .3, .05), rough=.3, coat=.5))
+        rounded_box((.34, .1, .34), .04, BLACK(), loc=(x, .9, -.1))
+    sphere((0, -.9, -.3), (1.75, .22, .35), mat('Sea', (.05, .3, .6), rough=.1, coat=1), 32)
+
+def tiki_totem():
+    """A carved tiki totem: stacked faces in teal and red with wide eyes and a grimacing mouth."""
+    wood = mat('Totem', (.4, .22, .1), rough=.6, bump=.3, bump_scale=30)
+    rounded_box((1.2, 2.0, .8), .15, wood, loc=(0, 0, 0))
+    for y, colour in ((.45, (.05, .55, .55)), (-.45, (.75, .1, .05))):
+        rounded_box((1.3, .25, .9), .06, mat('TotemPaint', colour, rough=.3, coat=.5), loc=(0, y + .25, 0))
+        for x in (-.28, .28): sphere((x, y, .4), (.16, .16, .08), WHITE(), 16); sphere((x, y, .45), (.07, .07, .05), BLACK(), 12)
+        rounded_box((.7, .14, .2), .05, mat('TotemMouth', (.9, .9, .85), rough=.3), loc=(0, y - .25, .4))
+
+def titan_medallion(colour=(.35, .05, .55), label='WILD'):
+    """The titan: a giant ape's fist raised from a stone medallion in the titan's colour, WILD across the bottom."""
+    bpy.ops.mesh.primitive_cylinder_add(vertices=96, radius=1.15, depth=.28, location=(0, 0, -.1)); c = bpy.context.object
+    bv = c.modifiers.new('Bevel', 'BEVEL'); bv.width = .07; bv.segments = 5; bpy.ops.object.shade_smooth(); add(c, GOLD())
+    bpy.ops.mesh.primitive_cylinder_add(vertices=96, radius=.98, depth=.3, location=(0, 0, -.05)); bpy.ops.object.shade_smooth()
+    add(bpy.context.object, mat('TitanFace', colour, rough=.15, coat=1))
+    # A roaring gorilla's face: a furred head, a heavy brow, a bare grey face, red eyes and fangs bared.
+    fur = mat('Fur', (.07, .06, .09), rough=.7, bump=.6, bump_scale=120)
+    sphere((0, .1, .3), (.72, .74, .42), fur, 48)
+    for x in (-.68, .68): sphere((x, .15, .3), (.14, .2, .1), fur, 24)
+    skin = mat('ApeSkin', (.2, .18, .22), rough=.45, bump=.2, bump_scale=60)
+    sphere((0, .38, .62), (.52, .13, .14), skin, 32)
+    sphere((0, -.12, .6), (.45, .38, .22), skin, 48)
+    for x in (-.2, .2):
+        sphere((x, .22, .72), (.09, .06, .05), mat('ApeEye', (1, .15, .02), emission=(1, .2, 0), strength=3), 16)
+        sphere((x * .45, -.02, .8), (.05, .04, .04), BLACK(), 12)
+    sphere((0, -.33, .72), (.3, .14, .1), mat('ApeMouth', (.45, .02, .05), rough=.3), 32)
+    for x in (-.17, .17):
+        for down in (1, -1):
+            bpy.ops.mesh.primitive_cone_add(vertices=12, radius1=.04, radius2=0, depth=.16, location=(x, -.33 + down * .07, .8)); f = bpy.context.object
+            f.rotation_euler = (math.radians(90 if down > 0 else -90), 0, 0); add(f, WHITE())
+    if label:
+        rounded_box((1.7, .45, .12), .1, mat('WildPlate', (.75, .1, .02), rough=.15, coat=1), loc=(0, -.78, .45))
+        text(label, .4, .06, .015, mat('WildInk', (1, .85, .3), metallic=.6, rough=.2, emission=(1, .55, .1), strength=.3), loc=(0, -.8, .55))
+
+def tower_scatter():
+    """The TOWER scatter: a stepped skyscraper in pink and gold against a violet starburst, SCATTER across it."""
+    for i in range(12):
+        a = i * math.pi / 6
+        prism([(0, 0), (math.cos(a - .14) * 1.2, math.sin(a - .14) * 1.2), (math.cos(a + .14) * 1.2, math.sin(a + .14) * 1.2)], .04, -.3, mat('Burst', (.5, .1, .8), rough=.2, emission=(.6, .1, 1), strength=.4), .01)
+    for k, (w, h) in enumerate(((.9, .7), (.7, .55), (.5, .45), (.3, .35))):
+        rounded_box((w, h, .4), .03, mat('Tower', (.95, .4, .7), rough=.2, coat=1), loc=(0, -.6 + sum(x[1] for x in ((.9, .7), (.7, .55), (.5, .45), (.3, .35))[:k]) + h / 2, 0))
+    bpy.ops.mesh.primitive_cone_add(vertices=16, radius1=.08, radius2=0, depth=.6, location=(0, 1.75, 0)); s = bpy.context.object; s.rotation_euler = (math.radians(-90), 0, 0); add(s, GOLD())
+    for y in (-.3, .15, .5, .85): rounded_box((.95, .04, .45), .01, GOLD(), loc=(0, y, 0))
+    rounded_box((2.1, .45, .12), .08, mat('ScatterPlate', (.55, .02, .4), rough=.15, coat=1), loc=(0, -.85, .35))
+    text('SCATTER', .32, .05, .012, mat('ScatterInk', (1, .85, .3), metallic=.6, rough=.2), loc=(0, -.87, .45))
+
+JUNGLE_TITAN = {'HELMET': pith_helmet, 'AMBER': amber_fossil, 'IDOL': golden_idol, 'CAMERA': box_camera, 'SHIP': steamship, 'TOTEM': tiki_totem,
+    'A': lambda: card_rank('A', (.75, .05, .5)), 'K': lambda: card_rank('K', (.85, .4, .0)), 'Q': lambda: card_rank('Q', (.85, .6, .05)),
+    'J': lambda: card_rank('J', (.05, .25, .75)), '10': lambda: card_rank('10', (.8, .05, .05)),
+    'WILD': titan_medallion, 'TOWER': tower_scatter,
+    'GREEN': lambda: titan_medallion((.05, .5, .15), '15 SPINS'), 'BLUE': lambda: titan_medallion((.05, .2, .75), '10 SPINS'), 'RED': lambda: titan_medallion((.7, .04, .04), '5 SPINS')}
 # Each classic game's FREE SPINS scatter: the star coin with its ribbon (Seven Stars' scatter).
 for builds in (STARS_STRIPES, DIAMOND, INFERNO, TENX): builds['SCATTER'] = video_scatter
-CLASSIC_SETS = {'SS': STARS_STRIPES, 'DW': DIAMOND, 'IJ': INFERNO, 'PZ': PIAZZA, 'TX': TENX, 'CW': CARNIVAL, 'DV': DYNAMITE_VAULT, 'SD': SIMPLE_DOLLAR, 'BH': BLAZING, 'QH': QUICK_HIT, 'WB': WILD_BUFFALO, 'FR': FRUIT_STAND, 'JF': JADE_FORTUNE, 'CC': CITRUS_COAST}
+CLASSIC_SETS = {'SS': STARS_STRIPES, 'DW': DIAMOND, 'IJ': INFERNO, 'PZ': PIAZZA, 'TX': TENX, 'CW': CARNIVAL, 'DV': DYNAMITE_VAULT, 'SD': SIMPLE_DOLLAR, 'BH': BLAZING, 'QH': QUICK_HIT, 'WB': WILD_BUFFALO, 'FR': FRUIT_STAND, 'JF': JADE_FORTUNE, 'CC': CITRUS_COAST, 'JT': JUNGLE_TITAN}
 
 
 # ---------------------------------------------------------------- the fish tables: bosses and seabeds
@@ -1170,8 +1282,8 @@ TILES = {
         (lemon, (-1.6, 1.05, 0), 1.9, (0, 0, 15)), (orange, (1.6, 1.0, 0), 1.6, (0, 0, 0)), (watermelon, (0, 1.35, .4), 1.8, (0, 0, 0))]),
     'JADE_FORTUNE': dict(bg=JADE, name='JADE\nFORTUNE', font='abril', outline=(.0, .07, .03), pieces=[
         (fire('MINI'), (0, 1.2, .3), 2.2, (0, 0, 0)), (lux('COIN'), (-1.9, .9, 0), 1.5, (0, 0, 14)), (crown, (1.9, .95, 0), 1.6, (0, 0, -10))]),
-    'MIDNIGHT_BARS': dict(bg=NIGHT, name='MIDNIGHT\nBARS', font='titan', sparkle=(.8, .85, 1), pieces=[
-        (lambda: devil_bar(1), (-1.75, .95, 0), 1.7, (0, 0, 10)), (lambda: devil_bar(3), (0, 1.2, .3), 2.2, (0, 0, 0)), (lambda: devil_bar(2), (1.75, .95, 0), 1.7, (0, 0, -10))]),
+    'MIDNIGHT_BARS': dict(bg=((.85, .6, 1), (.28, .1, .45), (.03, .01, .06)), name='JUNGLE\nTITAN', font='titan', outline=(.06, .02, .08), sparkle=(1, .85, .6), pieces=[
+        (tower_scatter, (-1.85, .95, 0), 1.5, (0, 0, 10)), (titan_medallion, (0, 1.15, .3), 2.3, (0, 0, 0)), (pith_helmet, (1.85, .95, 0), 1.5, (0, 0, -12))]),
     'SEVEN_STARS_DELUXE': dict(bg=ROYAL, name='SEVEN STARS', kicker='DELUXE', kicker_below=True, font='abril', pieces=[
         (star, (-1.9, 1.0, 0), 1.5, (0, 0, 15)), (seven, (0, 1.15, .3), 2.3, (0, 0, 0)), (star, (1.9, 1.0, 0), 1.5, (0, 0, -15)), (video_scatter, (0, 2.05, -.3), 1.0, (0, 0, 0))]),
     'DRAGON_TIDE': dict(bg=OCEAN, name='DRAGON\nTIDE', font='titan', outline=(.0, .04, .1), sparkle=(.7, 1, 1), pieces=[

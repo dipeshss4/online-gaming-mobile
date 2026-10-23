@@ -57,7 +57,7 @@ export const LOGO_ART: Record<string, { source: number; ratio: number }> = {
   LOTERIA_SCRATCH: { source: require('../assets/logos/LOTERIA_SCRATCH.png'), ratio: 3.77 },
   LUCKY_FIRE_BLITZ: { source: require('../assets/logos/LUCKY_FIRE_BLITZ.png'), ratio: 9.0 },
   LUXURY_LIFE: { source: require('../assets/logos/LUXURY_LIFE.png'), ratio: 6.316 },
-  MIDNIGHT_BARS: { source: require('../assets/logos/MIDNIGHT_BARS.png'), ratio: 8.182 },
+  MIDNIGHT_BARS: { source: require('../assets/logos/MIDNIGHT_BARS.png'), ratio: 6.372 },
   MONEY_MONSOON: { source: require('../assets/logos/MONEY_MONSOON.png'), ratio: 9.231 },
   ORANGE_RUSH: { source: require('../assets/logos/ORANGE_RUSH.png'), ratio: 4.444 },
   PIAZZA_7S: { source: require('../assets/logos/PIAZZA_7S.png'), ratio: 5.333 },

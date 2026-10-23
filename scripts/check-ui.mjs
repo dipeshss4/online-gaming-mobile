@@ -37,7 +37,7 @@ const engine = {
   rules: ['Three reels and one center payline.', 'Payouts are total returns, including the stake.'],
   paytable: [{ label: 'Three 7s', multiplier: 50 }, { label: 'Any other three matching', multiplier: 5 }, { label: 'First two reels matching', multiplier: 1.5 }]
 }
-let jadeSelection = null
+let jadeSelection = null, titanSelection = null
 const games = [
   { code: 'HOT_7S', name: 'Hot 7s', description: 'Turn up the heat on a classic three-reel cabinet.', minStake: 0.1, maxStake: 50, engineType: 'SLOT', featuredSymbol: '7', engine, presentation: { eyebrow: 'House original', tagline: 'Turn up the heat', badge: 'POPULAR', tileSubtitle: 'Slots · From 0.10 credits', collection: 'Originals' } },
   { code: 'FRUIT_RUSH', name: 'Fruit Rush', description: 'One line.', minStake: 0.1, maxStake: 50, engineType: 'CLASSIC_3X3', featuredSymbol: 'SEVEN',
@@ -53,6 +53,10 @@ const games = [
     engine: { layout: 'LINES_30', symbols: ['BAR', 'CHERRY', 'LEMON', 'PLUM', 'MELON', 'GRAPE', 'ORANGE', 'WILD', 'SEVENS', 'LUCKY'], payline: [], rules: ['Five reels of three rows and 30 lines.'], lines: [],
       art: { PRIZE_LUCKY: '2000', freeGames: '10', freeFactor: '2' }, paytable: [] },
     presentation: { eyebrow: 'House original', tagline: 'Thirty lines of fruit', badge: 'NEW', tileSubtitle: '30 LINES · 777 FREE GAMES', collection: 'Originals' } },
+  { code: 'MIDNIGHT_BARS', name: 'Jungle Titan', description: '1,600 ways.', minStake: 0.3, maxStake: 30, engineType: 'SHAPED_6', featuredSymbol: 'WILD',
+    engine: { layout: 'SHAPED_6', symbols: ['HELMET', 'AMBER', 'IDOL', 'CAMERA', 'SHIP', 'TOTEM', 'A', 'K', 'Q', 'J', '10', 'WILD', 'TOWER'], payline: [], rules: ['Six reels pay 1,600 ways.'], lines: [],
+      art: { rows: '5,5,4,4,2,2', freeRows: '5,5,5,5,4,4', GREEN: '15', BLUE: '10', RED: '5' }, paytable: [] },
+    presentation: { eyebrow: 'House original', tagline: 'Wake the titan', badge: 'NEW · 1,600 WAYS', tileSubtitle: 'PICK YOUR TITAN', collection: 'Originals' } },
   { code: 'ROULETTE', name: 'Roulette', description: 'European single-zero table with multi-bet tickets.', minStake: 0.1, maxStake: 100, engineType: 'ROULETTE', engine: { ...engine, layout: 'ROULETTE' }, presentation: { tileSubtitle: 'Table · From 0.10 credits' } },
   { code: 'DRAGON_TIDE', name: 'Dragon Tide', description: 'Fish-table shooter.', minStake: 0.1, maxStake: 10, engineType: 'FISH', featuredSymbol: 'DRAGON',
     engine: { layout: 'FISH', symbols: ['SHRIMP', 'SHARK', 'DRAGON'], payline: [0, 1], rules: ['Each bullet costs the bet when it hits a creature.'],
@@ -337,6 +341,17 @@ await page.route('**/api/**', async route => {
       const screen = ['COIN', 'COIN', 'COIN', 'JET', 'RING', 'YACHT', 'DOUBLE', 'YACHT', 'YACHT', 'YACHT', 'SILVER', 'GOLD', 'WATCH', 'LIMO', 'GOLD']
       return json({ requestId: body.requestId, betId: 'll1', gameCode: 'LUXURY_LIFE', symbols: screen, stake: body.stake,
         payout: 10.12, balance: 177.07, currency: 'USD', outcome: 'JACKPOT', multiplier: 67.47 })
+    }
+    if (path === '/api/games/MIDNIGHT_BARS/play') {
+      // TOWERs on reels 1, 2, 3 and 5 with a way of four HELMETs (45 units = 0.45 at 0.30); then the picked titan's
+      // free spins, the first with reel 2 all WILD for six kings over five ways.
+      titanSelection = body.selection
+      const base = ['TOWER', 'HELMET', 'A', 'K', 'Q', 'J', 'K', 'HELMET', 'TOWER', '10', 'HELMET', 'TOWER', 'A', 'Q', 'K', 'A', 'J', 'HELMET', 'TOWER', 'Q', '10', 'J']
+      const wild = ['A', 'K', 'Q', 'J', '10', 'WILD', 'WILD', 'WILD', 'WILD', 'WILD', 'Q', 'K', 'J', 'A', '10', 'J', 'K', 'A', 'Q', 'TOTEM', 'A', 'K', 'Q', 'J', '10', 'K', 'A', 'Q']
+      const plain = ['A', 'K', 'Q', 'J', '10', 'J', '10', 'K', 'A', 'Q', 'Q', 'J', '10', 'K', 'A', 'K', 'A', 'J', '10', 'Q', 'J', 'Q', 'K', 'A', '10', 'K', 'A', 'Q']
+      const spins = { GREEN: 15, BLUE: 10, RED: 5 }[body.selection] ?? 15
+      const symbols = [...base, `FREE:${body.selection}:${spins}`, ...wild, ...Array.from({ length: spins - 1 }, () => plain).flat()]
+      return json({ requestId: body.requestId, betId: 'jt1', gameCode: 'MIDNIGHT_BARS', symbols, stake: body.stake, payout: 6.12, balance: 225.82, currency: 'USD', outcome: 'JACKPOT', multiplier: 20.4 })
     }
     if (path === '/api/games/CITRUS_COAST/play') {
       // Lemons x4 through a bell on the middle line, LUCKY on reels 2-4 (bonus: BAR, 800 line bets), 777 on reels 2-4
@@ -951,6 +966,27 @@ await page.getByRole('button', { name: /Tap to skip the count/ }).click({ timeou
 await page.getByRole('button', { name: /Tap to collect/ }).click({ timeout: 8000 }).catch(() => {})
 await audit('53-wild-buffalo-done')
 console.log('## wild buffalo  (pay boards, three aces, three coins, ten free games with the BULL, 2.50)')
+await page.getByLabel('Back to lobby').first().click()
+
+// Jungle Titan: pick the RED titan, four TOWERs, four HELMETs, five free spins with a whole wild reel.
+await page.getByRole('tab', { name: 'SLOTS' }).click()
+await page.getByLabel("Play Jungle Titan").first().click()
+await page.getByTestId('game-loading').waitFor({ state: 'detached', timeout: 15000 }).catch(() => {})
+await page.getByLabel('Spin').first().waitFor({ timeout: 15000 }).catch(() => findings.push("Jungle Titan: the game did not open"))
+await page.getByRole('radio', { name: /RED titan/ }).click().catch(() => findings.push("Jungle Titan: the RED titan could not be picked"))
+await audit('57-jungle-titan')
+await page.getByRole('button', { name: 'Spin', exact: true }).click()
+await page.getByText(/4 TOWERS · 0\.45/).first().waitFor({ timeout: 25000 }).catch(() => findings.push("Jungle Titan: four TOWERs never paid 0.45"))
+await page.getByText(/4 HELMETS · 1 WAY · 0\.45/).first().waitFor({ timeout: 20000 }).catch(() => findings.push("Jungle Titan: four HELMETs never paid 0.45"))
+await page.getByText('5 FREE SPINS').first().waitFor({ timeout: 30000 }).catch(() => findings.push("Jungle Titan: the RED titan's five free spins never started"))
+await page.getByText(/6 K · 5 WAYS · 1\.50/).first().waitFor({ timeout: 30000 }).catch(() => findings.push("Jungle Titan: the wild reel never paid six kings over five ways"))
+await audit('57-jungle-titan-free')
+await page.getByText('WIN 6.12').waitFor({ timeout: 90000 }).catch(() => findings.push("Jungle Titan: the round never showed the server's 6.12"))
+if (titanSelection !== 'RED') findings.push(`Jungle Titan: the play sent titan ${titanSelection}, not RED`)
+await page.getByRole('button', { name: /Tap to skip the count/ }).click({ timeout: 8000 }).catch(() => {})
+await page.getByRole('button', { name: /Tap to collect/ }).click({ timeout: 8000 }).catch(() => {})
+await audit('57-jungle-titan-done')
+console.log('## jungle titan  (shaped reels, RED sent, four towers, four helmets, five free spins, wild reel six kings, 6.12)')
 await page.getByLabel('Back to lobby').first().click()
 
 // Citrus Coast: lemons x4 through a bell, the LUCKY bonus pulled three times (BAR, bell, LUCKY), ten free games at double.
