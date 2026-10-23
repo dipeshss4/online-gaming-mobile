@@ -288,6 +288,10 @@ await page.route('**/api/**', async route => {
   if (path.startsWith('/api/games/') && path.endsWith('/play')) {
     // A paying round when the scenario asks for one, so the win celebration can be checked.
     const body = JSON.parse(route.request().postData() || '{}')
+    if (path === '/api/games/ROULETTE/play') {
+      // The ball drops into 19: RED pays even money.
+      return json({ requestId: body.requestId, betId: 'rl1', gameCode: 'ROULETTE', symbols: ['19', 'RED', 'ODD', 'HIGH', 'MULTI:1', `red:${body.stake}:${body.stake * 2}`], stake: body.stake, payout: Math.round(body.stake * 200) / 100, balance: 220.1, currency: 'USD', outcome: 'SMALL_WIN', multiplier: 2 })
+    }
     if (path === '/api/games/DRAGON_TIDE/play') {
       fishShots.push(body)
       const multiplier = fishShots.length % 2 ? ({ SHRIMP: 2, CLOWNFISH: 3, PUFFER: 5 }[body.selection] ?? 0) : 0
@@ -967,6 +971,21 @@ await page.getByRole('button', { name: /Tap to collect/ }).click({ timeout: 8000
 await audit('53-wild-buffalo-done')
 console.log('## wild buffalo  (pay boards, three aces, three coins, ten free games with the BULL, 2.50)')
 await page.getByLabel('Back to lobby').first().click()
+
+// Roulette: a chip on RED, the wheel spins and the ball runs, drops and lands in 19.
+await page.getByRole('tab', { name: 'OTHER' }).click().catch(() => {})
+await page.getByLabel("Play Roulette").first().click().catch(() => findings.push("Roulette: the game did not open"))
+await page.getByTestId('game-loading').waitFor({ state: 'detached', timeout: 15000 }).catch(() => {})
+await page.getByLabel('Bet RED').first().click().catch(() => findings.push("Roulette: RED could not be bet"))
+await audit('58-roulette')
+await page.getByLabel('Spin').first().click()
+for (const step of [1, 2, 3, 4, 5]) { await page.waitForTimeout(900); await page.screenshot({ path: `${OUT}/58-roulette-spin-${step}.png` }) }
+await page.getByText(/19 RED · WIN/).first().waitFor({ timeout: 20000 }).catch(() => findings.push("Roulette: the result 19 RED never showed"))
+await page.getByRole('button', { name: /Tap to skip the count/ }).click({ timeout: 8000 }).catch(() => {})
+await page.getByRole('button', { name: /Tap to collect/ }).click({ timeout: 8000 }).catch(() => {})
+await audit('58-roulette-done')
+console.log('## roulette  (chip on RED, wheel and ball, lands in 19)')
+await page.getByLabel('Back to lobby').first().click().catch(() => {})
 
 // Jungle Titan: pick the RED titan, four TOWERs, four HELMETs, five free spins with a whole wild reel.
 await page.getByRole('tab', { name: 'SLOTS' }).click()

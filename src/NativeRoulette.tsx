@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, Easing, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { AccessibilityInfo, Animated, Easing, Image, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { randomUUID } from 'expo-crypto';
 import { LinearGradient } from 'expo-linear-gradient';
 import { ApiError, Balance, Game, PlayResult, request } from './api';
@@ -17,6 +17,10 @@ const red = new Set([1,3,5,7,9,12,14,16,18,19,21,23,25,27,30,32,34,36]);
 /** Chip values in the same colours as the website's table. */
 const CHIP_COLORS = ['#3c7bff','#ff3cac','#8a3cff','#13a95a','#ff7a1a'];
 const color = (n:number) => n===0?'#226548':red.has(n)?'#a73542':'#171820';
+/** The rendered wheel (scripts/render-roulette.py): the turning rotor, the fixed bowl and the ball, all at one scale.
+ * The ball runs on the track at TRACK and rests in a pocket at POCKET, as fractions of the wheel's width. */
+const ROTOR = require('../assets/roulette/ROTOR.png'), BOWL = require('../assets/roulette/BOWL.png'), BALL = require('../assets/roulette/BALL.png');
+const TRACK = .425, POCKET = .2735, BALL_SIZE = .034, STEP = 360 / 37;
 const outside = ['red','black','odd','even','low','high','dozen-1','dozen-2','dozen-3'];
 const label = (key:string) => ({low:'1–18',high:'19–36','dozen-1':'1st 12','dozen-2':'2nd 12','dozen-3':'3rd 12'}[key] || key.replace('number-','').toUpperCase());
 export function NativeRoulette({game,token,userId,initialBalance,onClose,onSettled}:{game:Game;token:string;userId:string;initialBalance:Balance|null;onClose:()=>void;onSettled:()=>void}) {
@@ -25,9 +29,12 @@ export function NativeRoulette({game,token,userId,initialBalance,onClose,onSettl
   const [pending,setPending]=useState<PendingBet|null>(null),[ready,setReady]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState('');
   const [result,setResult]=useState<PlayResult|null>(null),[wallet,setWallet]=useState(initialBalance),[reduced,setReduced]=useState(false);
   const [win,setWin]=useState<Win|null>(null);
-  const locked=useRef(false),alive=useRef(true),rotation=useRef(new Animated.Value(0)).current;
+  const locked=useRef(false),alive=useRef(true);
+  // The rotor's turn, the ball's angle against the rotor (it runs the other way) and its distance from the centre.
+  const rotation=useRef(new Animated.Value(0)).current,rel=useRef(new Animated.Value(0)).current,radius=useRef(new Animated.Value(POCKET)).current;
+  const at=useRef({w:0,rel:0});
   const total=Object.values(ticket).reduce((a,b)=>a+b,0);
-  useEffect(()=>{alive.current=true;readPending(userId).then(p=>{if(alive.current){setPending(p);setReady(true);}}).catch(()=>setError('Cannot read saved bet. Play is locked.'));AccessibilityInfo.isReduceMotionEnabled().then(setReduced);const l=AccessibilityInfo.addEventListener('reduceMotionChanged',setReduced);return()=>{alive.current=false;l.remove();rotation.stopAnimation();};},[]);
+  useEffect(()=>{alive.current=true;readPending(userId).then(p=>{if(alive.current){setPending(p);setReady(true);}}).catch(()=>setError('Cannot read saved bet. Play is locked.'));AccessibilityInfo.isReduceMotionEnabled().then(setReduced);const l=AccessibilityInfo.addEventListener('reduceMotionChanged',setReduced);return()=>{alive.current=false;l.remove();rotation.stopAnimation();rel.stopAnimation();radius.stopAnimation();};},[]);
   function add(key:string){if(busy||pending)return;sound.play('tap');setError('');setTicket(prev=>{const next=(prev[key]||0)+chip;const sum=Object.values(prev).reduce((a,b)=>a+b,0)+chip;if(next>Math.round(game.maxStake*100)||sum>Math.round(Math.min(game.maxStake,1000)*100)){setError('This ticket exceeds the game stake limit.');return prev;}return {...prev,[key]:next};});}
   async function spin(){
     if(locked.current||!ready||(pending&&pending.gameCode!==game.code))return;
@@ -43,8 +50,19 @@ export function NativeRoulette({game,token,userId,initialBalance,onClose,onSettl
       const number=Number(data.symbols?.[0]);
       if(data.requestId!==bet.requestId||data.gameCode!==game.code||!Number.isInteger(number)||number<0||number>36)throw new Error('Unexpected server result. Recover this ticket.');
       if(!alive.current)return;
-      rotation.setValue(0);sound.play('spin');
-      await new Promise<void>(resolve=>Animated.timing(rotation,{toValue:1440+(360-order.indexOf(number)*360/37)%360,duration:reduced?0:2600,easing:Easing.out(Easing.cubic),useNativeDriver:true}).start(()=>resolve()));
+      // The rotor eases round clockwise while the ball runs anticlockwise on the track, drops over the deflectors,
+      // bounces between the frets and comes to rest in the server's pocket, riding round with the rotor.
+      sound.play('spin');
+      const ms=reduced?0:5200, pocket=order.indexOf(number)*STEP, w0=at.current.w, rel0=at.current.rel;
+      const wEnd=w0+360*2+137, relEnd=rel0-360*7-(((rel0-pocket)%360)+360)%360;
+      radius.setValue(TRACK);
+      await new Promise<void>(resolve=>Animated.parallel([
+        Animated.timing(rotation,{toValue:wEnd,duration:ms,easing:Easing.out(Easing.cubic),useNativeDriver:true}),
+        Animated.timing(rel,{toValue:relEnd,duration:ms,easing:Easing.out(Easing.poly(2.2)),useNativeDriver:true}),
+        Animated.sequence([Animated.delay(ms*.55),Animated.timing(radius,{toValue:POCKET+.02,duration:ms*.15,easing:Easing.out(Easing.quad),useNativeDriver:true}),
+          Animated.timing(radius,{toValue:POCKET,duration:ms*.3,easing:Easing.bounce,useNativeDriver:true})]),
+      ]).start(()=>resolve()));
+      at.current={w:wEnd,rel:relEnd};sound.play('reel-land');
       if(!alive.current)return;
       await clearPending(userId);setPending(null);setResult(data);setWallet({...wallet,balance:data.balance,currency:data.currency});setTicket({});
       feel(data.payout>0?'win':'tap');sound.result(data.payout>0?data.multiplier:0);
@@ -80,14 +98,18 @@ export function NativeRoulette({game,token,userId,initialBalance,onClose,onSettl
       // Sideways: the wheel beside a 3 by 12 table, as on a casino felt. Upright: the felt turns on its side (12 rows of
       // three) with the wheel and the even-money bets in a column beside it, so every square stays big enough to tap.
       const wide=stage.width>stage.height*1.15;
-      const scale=(px:number)=>(px-6)/240;
-      const wheelView=(px:number)=><View style={{width:px,height:px}}>
-        <View style={{transform:[{scale:scale(px)}],width:240,height:240,marginLeft:(px-240)/2,marginTop:(px-240)/2}}>
-          <Text style={r.pointer}>▼</Text>
-          <Animated.View style={[r.wheel,{transform:[{rotate:rotation.interpolate({inputRange:[0,1800],outputRange:['0deg','1800deg']})}]}]}>{order.map((n,i)=>{const angle=i*2*Math.PI/37;return <View key={n} style={[r.pocket,{left:116+104*Math.sin(angle)-9,top:116-104*Math.cos(angle)-12,backgroundColor:color(n),transform:[{rotate:`${i*360/37}deg`}]}]}><Text style={{color:'#fff',fontSize:11,fontWeight:'700'}}>{n}</Text></View>;})}<View style={r.hub}><Text style={{color:'#e7c888',fontSize:42}}>✦</Text></View></Animated.View>
-        </View>
-        {number!==null&&!busy&&<View style={[r.result,{backgroundColor:color(number)}]}><Text style={r.resultText}>{number}</Text></View>}
-      </View>;
+      const wheelView=(px:number)=>{
+        const ball=Animated.add(rotation,rel);
+        return <View style={{width:px,height:px,overflow:'hidden'}} accessibilityRole="image" accessibilityLabel={number===null?'European roulette wheel':`Wheel stopped on ${number}`}>
+          <Image source={BOWL} style={{position:'absolute',width:px,height:px}} resizeMode="contain"/>
+          <Animated.Image source={ROTOR} style={{position:'absolute',width:px,height:px,transform:[{rotate:rotation.interpolate({inputRange:[0,360],outputRange:['0deg','360deg'],extrapolate:'extend'})}]}} resizeMode="contain"/>
+          {/* The ball: a layer the size of the wheel turned to the ball's angle, the ball moved up from the centre by its radius. */}
+          <Animated.View pointerEvents="none" style={{position:'absolute',width:px,height:px,transform:[{rotate:ball.interpolate({inputRange:[0,360],outputRange:['0deg','360deg'],extrapolate:'extend'})}]}}>
+            <Animated.Image source={BALL} style={{position:'absolute',left:px*(.5-BALL_SIZE/2),top:px*(.5-BALL_SIZE/2),width:px*BALL_SIZE,height:px*BALL_SIZE,transform:[{translateY:Animated.multiply(radius,-px)}]}}/>
+          </Animated.View>
+          {number!==null&&!busy&&<View style={[r.result,{left:px*.43,top:px*.43,width:px*.14,height:px*.14,borderRadius:px*.07,backgroundColor:color(number)}]}><Text style={[r.resultText,{fontSize:Math.max(14,px*.06)}]}>{number}</Text></View>}
+        </View>;
+      };
       if(wide){
         const wheel=Math.floor(Math.min(stage.height-16,stage.width*.32))-6;
         const tableW=stage.width-wheel-28;
@@ -129,11 +151,7 @@ export function NativeRoulette({game,token,userId,initialBalance,onClose,onSettl
 }
 const r=StyleSheet.create({
   layout:{flexDirection:'row',alignItems:'center',justifyContent:'center',gap:12},
-  wheel:{width:240,height:240,borderWidth:2,borderColor:'#e7c888',borderRadius:120,backgroundColor:'#39291d'},
-  pocket:{position:'absolute',width:18,height:24,alignItems:'center',justifyContent:'center'},
-  hub:{position:'absolute',left:60,top:60,width:116,height:116,borderRadius:60,borderWidth:3,borderColor:'#bd9253',alignItems:'center',justifyContent:'center',backgroundColor:'#6b4825'},
-  pointer:{position:'absolute',top:-14,alignSelf:'center',color:'#ffe3a1',fontSize:20,zIndex:2},
-  result:{position:'absolute',bottom:0,right:0,minWidth:46,height:46,borderRadius:23,alignItems:'center',justifyContent:'center',borderWidth:3,borderColor:'#ffe45c'},
+  result:{position:'absolute',alignItems:'center',justifyContent:'center',borderWidth:2,borderColor:'#ffe45c'},
   resultText:{color:'#fff',fontWeight:'900',fontSize:20},
   table:{padding:4,gap:2,borderRadius:12,borderWidth:2,borderColor:'#e7c888',backgroundColor:'#103629'},
   square:{borderWidth:1,borderColor:'#e7c88866',alignItems:'center',justifyContent:'center',borderRadius:3},
