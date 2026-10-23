@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, Image, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, Animated, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { randomUUID } from 'expo-crypto';
 import { ApiError, Balance, Game, PlayResult, request } from './api';
@@ -19,7 +19,8 @@ import { usePace } from './playControls';
 /**
  * Citrus Coast in the app: five reels, three rows and thirty lines of fruit, the bell WILD on every reel, and the 777
  * and LUCKY coin on reels 2 to 4: 777 on all three starts 10 free games at double, LUCKY on all three spins a bonus
- * prize. The round comes whole from the server (CitrusOrchardEngine): fifteen cells; then BONUS:<prize>:<line bets>;
+ * game (three pulls of a lever round a ring of 24 prizes). The round comes whole from the server (CitrusOrchardEngine):
+ * fifteen cells; then BONUS:a,b,c (the tile each pull stopped on);
  * then FREE:10 and each free game as fifteen cells and +<games added>.
  */
 export const supportsCitrusCoast = (game: Game) => game.engine?.layout === 'LINES_30';
@@ -28,7 +29,13 @@ const PAYS: Record<string, number[]> = {
   BAR: [30, 150, 1000], CHERRY: [20, 100, 500], LEMON: [15, 70, 300], PLUM: [10, 50, 200], MELON: [7, 30, 150], GRAPE: [5, 20, 100], ORANGE: [3, 10, 50], WILD: [30, 150, 1000],
 };
 const NAMES: Record<string, string> = { BAR: 'BARS', CHERRY: 'CHERRIES', LEMON: 'LEMONS', PLUM: 'PLUMS', MELON: 'MELONS', GRAPE: 'GRAPES', ORANGE: 'ORANGES', WILD: 'BELLS' };
-const PRIZES: [string, number][] = [[LUCKY, 2000], [WILD, 1000], ['BAR', 800], ['CHERRY', 600], ['LEMON', 500], [SEVENS, 500]];
+/** The bonus ring (24 tiles clockwise from the top left) and what each tile pays in line bets, as CitrusOrchardEngine. */
+const RING = ['LEMON', 'PLUM', 'MELON', SEVENS, 'ORANGE', 'BAR', 'LEMON', 'GRAPE', 'CHERRY', WILD, 'PLUM', 'CHERRY',
+  'MELON', 'ORANGE', 'GRAPE', LUCKY, 'LEMON', 'BAR', 'MELON', 'PLUM', 'GRAPE', WILD, 'CHERRY', 'ORANGE'];
+const PRIZES: Record<string, number> = { LUCKY: 200, SEVENS: 150, WILD: 100, BAR: 80, CHERRY: 60, LEMON: 50, PLUM: 40, MELON: 30, GRAPE: 20, ORANGE: 10 };
+const PULLS = 3;
+/** Where ring tile i sits on a 7 by 7 grid (0-based): the top left to right, the right side down, the bottom right to left, the left side up. */
+const ringCell = (i: number) => i < 7 ? { row: 0, col: i } : i < 12 ? { row: i - 6, col: 6 } : i < 19 ? { row: 6, col: 18 - i } : { row: 24 - i, col: 0 };
 const ART: Record<string, number> = {
   BAR: require('../assets/citrus-coast/BAR.png'), CHERRY: require('../assets/citrus-coast/CHERRY.png'), LEMON: require('../assets/citrus-coast/LEMON.png'),
   PLUM: require('../assets/citrus-coast/PLUM.png'), MELON: require('../assets/citrus-coast/MELON.png'), GRAPE: require('../assets/citrus-coast/GRAPE.png'),
@@ -60,8 +67,8 @@ const winningLines = (screen: string[], lines: number[][]): LineWin[] =>
 const onReels234 = (screen: string[], symbol: string) => screen.map((cell, i) => cell === symbol && i % REELS >= 1 && i % REELS <= 3 ? i : -1).filter(i => i >= 0);
 function parseRound(symbols: string[]) {
   const base = symbols.slice(0, CELLS);
-  let at = CELLS, bonus: { symbol: string; pays: number } | null = null;
-  if (symbols[at]?.startsWith('BONUS:')) { const [, symbol, pays] = symbols[at].split(':'); bonus = { symbol, pays: Number(pays) }; at++; }
+  let at = CELLS, bonus: number[] | null = null;
+  if (symbols[at]?.startsWith('BONUS:')) { bonus = symbols[at].slice(6).split(',').map(Number); at++; }
   const free: { cells: string[]; more: number }[] = [];
   if (symbols[at]?.startsWith('FREE:')) for (at++; at + 16 <= symbols.length; at += 16) free.push({ cells: symbols.slice(at, at + CELLS), more: Number(symbols[at + 15].slice(1)) });
   return { base, bonus, free };
@@ -75,7 +82,8 @@ export function NativeCitrusCoast({ game, token, userId, initialBalance, onClose
   const [screen, setScreen] = useState<string[]>(() => Array.from({ length: CELLS }, (_, i) => STRIP[(i * 3) % STRIP.length]));
   const [stopped, setStopped] = useState(REELS), [wins, setWins] = useState<LineWin[]>([]), [shown, setShown] = useState<number | null>(null);
   const [glow, setGlow] = useState<number[]>([]), [free, setFree] = useState<{ game: number; of: number } | null>(null);
-  const [prize, setPrize] = useState<{ at: number; won: number | null } | null>(null);
+  const [prize, setPrize] = useState<{ light: number; left: number; score: number; waiting: boolean } | null>(null);
+  const pullRef = useRef<(() => void) | null>(null);
   const [lineLabel, setLineLabel] = useState('');
   const [banner, setBanner] = useState<string | null>(null), [meter, setMeter] = useState(0), [win, setWin] = useState<Win | null>(null);
   const [status, setStatus] = useState('30 LINES · BELLS ARE WILD');
@@ -135,11 +143,25 @@ export function NativeCitrusCoast({ game, token, userId, initialBalance, onClose
       };
       if (!await playScreen(round.base, 1, true)) return;
       if (round.bonus) {
+        // The bonus game: three pulls of the lever, each running the light round the ring to the server's tile.
         setGlow(onReels234(round.base, LUCKY)); sound.play('bigwin'); await show('LUCKY BONUS', 1500);
-        const target = Math.max(0, PRIZES.findIndex(([symbol]) => symbol === round.bonus!.symbol)), steps = PRIZES.length * 3 + target;
-        for (let k = 0; k <= steps; k++) { if (!alive.current) return; setPrize({ at: k % PRIZES.length, won: null }); sound.play('reel-land'); await wait(60 + (k > steps - 6 ? (k - steps + 6) * 90 : 0)); }
-        running += round.bonus.pays * perLine; setMeter(running); setPrize({ at: target, won: round.bonus.pays });
-        setStatus(`LUCKY BONUS · ${cash(round.bonus.pays * perLine)}`); sound.play('coins'); feel('heavy'); await wait(2000); setPrize(null); setGlow([]);
+        let light = 0, score = 0;
+        for (let pull = 0; pull < round.bonus.length; pull++) {
+          if (!alive.current) return;
+          setPrize({ light, left: PULLS - pull, score, waiting: true }); setStatus(`LUCKY BONUS · PULL THE LEVER · ${PULLS - pull} LEFT`);
+          await Promise.race([new Promise<void>(resolve => { pullRef.current = resolve; }), wait(6000)]);
+          pullRef.current = null;
+          const target = round.bonus[pull], steps = RING.length * 2 + ((target - light + RING.length) % RING.length);
+          for (let k = 1; k <= steps; k++) {
+            if (!alive.current) return;
+            light = (light + 1) % RING.length; setPrize({ light, left: PULLS - pull - 1, score, waiting: false });
+            if (k % 3 === 0) sound.play('reel-land');
+            await wait(35 + (k > steps - 8 ? (k - steps + 8) * 45 : 0));
+          }
+          const won = PRIZES[RING[light]] * perLine; score += won; running += won; setMeter(running);
+          setPrize({ light, left: PULLS - pull - 1, score, waiting: false }); setStatus(`LUCKY BONUS · ${cash(won)} · TOTAL ${cash(score)}`); sound.play('coins'); feel('heavy'); await wait(1100);
+        }
+        await wait(800); setPrize(null); setGlow([]);
       }
       if (round.free.length) {
         setGlow(onReels234(round.base, SEVENS)); sound.play('bigwin'); await show('10 FREE GAMES', 1800);
@@ -186,7 +208,7 @@ export function NativeCitrusCoast({ game, token, userId, initialBalance, onClose
     </>}
     info={<>
       <PayRow label={<View style={l.special}><Image source={ART.SEVENS} style={{ width: 40, height: 40 }} resizeMode="contain" /><Text style={[s.small, { flexShrink: 1 }]}>777 on reels 2, 3 and 4 at once: 10 free games, every win ×2.</Text></View>} pays="FREE" />
-      <PayRow label={<View style={l.special}><Image source={ART.LUCKY} style={{ width: 40, height: 40 }} resizeMode="contain" /><Text style={[s.small, { flexShrink: 1 }]}>LUCKY on reels 2, 3 and 4 at once: a bonus prize.</Text></View>} pays={`${cash(500 * lineBet)} – ${cash(2000 * lineBet)}`} />
+      <PayRow label={<View style={l.special}><Image source={ART.LUCKY} style={{ width: 40, height: 40 }} resizeMode="contain" /><Text style={[s.small, { flexShrink: 1 }]}>LUCKY on reels 2, 3 and 4 at once: the bonus game, three pulls round a ring of prizes.</Text></View>} pays={`3 × ${cash(10 * lineBet)}–${cash(200 * lineBet)}`} />
       {Object.entries(PAYS).map(([name, p]) => <PayRow key={name} label={<View style={l.special}><Image source={ART[name]} style={{ width: 40, height: 40 }} resizeMode="contain" /><Text style={s.small}>{name === WILD ? 'WILD · ' : ''}×3 / ×4 / ×5</Text></View>}
         pays={`${cash(p[0] * lineBet)} / ${cash(p[1] * lineBet)} / ${cash(p[2] * lineBet)}`} />)}
       <Rules rules={game.engine?.rules} />
@@ -203,11 +225,23 @@ export function NativeCitrusCoast({ game, token, userId, initialBalance, onClose
             <Paylines geometry={{ left: 0, top: 0, width: cell * 1.08, height: cell, gap: 4 }}
               lines={drawn.map(line => ({ color: LINE_COLOURS[line.index % LINE_COLOURS.length], label: shown !== null ? lineLabel : undefined, cells: line.cells.map(index => [index % REELS, Math.floor(index / REELS)] as [number, number]) }))} />
           </View>
-          {prize && <View style={l.prize} accessibilityRole="text" accessibilityLabel={prize.won ? `Bonus prize ${cash(prize.won * lineBet)}` : 'Bonus prize rolling'}>
-            <View style={l.prizeRow}>{PRIZES.map(([symbol, pays], k) => <View key={symbol} style={[l.prizeCell, prize.at === k && l.prizeOn]}>
-              <Image source={ART[symbol]} style={{ width: cell * .55, height: cell * .55 }} resizeMode="contain" /><Text style={l.prizePay}>{cash(pays * lineBet)}</Text></View>)}</View>
-            {prize.won !== null && <Text style={l.prizeWon}>BONUS {cash(prize.won * lineBet)}</Text>}
-          </View>}
+          {prize && (() => {
+            // The ring sits over the reels: 24 tiles round the prize table, the lever beside it.
+            const box = Math.min(cell * ROWS + 12, cell * REELS * 1.08), tile = Math.floor((box - 6 * 3) / 7);
+            return <View style={l.bonus} accessibilityRole="text" accessibilityLabel={`LUCKY bonus, ${prize.left} pulls left, score ${cash(prize.score)}`}>
+              <View style={{ width: tile * 7 + 18, height: tile * 7 + 18 }}>
+                {RING.map((symbol, i) => { const at = ringCell(i);
+                  return <View key={i} style={[l.tile, { left: at.col * (tile + 3), top: at.row * (tile + 3), width: tile, height: tile }, prize.light === i && l.tileOn]}>
+                    <Image source={ART[symbol]} style={{ width: tile * .78, height: tile * .78 }} resizeMode="contain" /></View>; })}
+                <View style={[l.table, { left: tile + 3, top: tile + 3, width: tile * 5 + 12, height: tile * 5 + 12 }]}>
+                  <View style={l.tableHead}><Text style={l.tableLabel}>PULLS <Text style={l.tableValue}>{prize.left}</Text></Text><Text style={l.tableLabel}>SCORE <Text style={l.tableValue}>{cash(prize.score)}</Text></Text></View>
+                  <View style={l.tablePays}>{Object.entries(PRIZES).map(([symbol, pays]) => <View key={symbol} style={l.tablePay}>
+                    <Image source={ART[symbol]} style={{ width: tile * .4, height: tile * .4 }} resizeMode="contain" /><Text style={l.tablePayText}>{cash(pays * lineBet)}</Text></View>)}</View>
+                </View>
+              </View>
+              <Pressable accessibilityRole="button" accessibilityLabel="Pull the lever" disabled={!prize.waiting} onPress={() => { feel('heavy'); pullRef.current?.(); }}
+                style={[l.lever, !prize.waiting && { opacity: .5 }]}><Text style={l.leverText}>PULL</Text></Pressable>
+            </View>; })()}
         </LinearGradient>
       </MarqueeFrame>;
     }}
@@ -218,12 +252,18 @@ const l = StyleSheet.create({
   cabinet: { overflow: 'hidden', padding: 6, borderRadius: 10 },
   reels: { flexDirection: 'row', gap: 4, justifyContent: 'center', alignSelf: 'center' },
   special: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  prize: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: '#021008dd', alignItems: 'center', justifyContent: 'center', gap: 10, borderRadius: 10 },
-  prizeRow: { flexDirection: 'row', gap: 6 },
-  prizeCell: { alignItems: 'center', padding: 6, borderRadius: 12, borderWidth: 2, borderColor: '#f0c84a44', backgroundColor: '#0a3a1c' },
-  prizeOn: { borderColor: '#ffd84a', backgroundColor: '#3a5a10' },
-  prizePay: { color: '#ffe58a', fontWeight: '900', fontSize: 13 },
-  prizeWon: { color: '#ffe58a', fontWeight: '900', fontSize: 30, textShadowColor: '#ff8a2a', textShadowRadius: 16, textShadowOffset: { width: 0, height: 0 } },
+  bonus: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: '#021008ee', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 14, borderRadius: 10 },
+  tile: { position: 'absolute', alignItems: 'center', justifyContent: 'center', borderRadius: 6, borderWidth: 2, borderColor: '#ffffff22', backgroundColor: '#2a1a36' },
+  tileOn: { borderColor: '#5affff', backgroundColor: '#0a3a4a', shadowColor: '#5affff', shadowOpacity: 1, shadowRadius: 10, shadowOffset: { width: 0, height: 0 } },
+  table: { position: 'absolute', borderRadius: 10, borderWidth: 2, borderColor: '#e8b84a', backgroundColor: '#1e1e48', padding: 6 },
+  tableHead: { flexDirection: 'row', justifyContent: 'space-around' },
+  tableLabel: { color: '#fff', fontWeight: '700', fontSize: 12 },
+  tableValue: { color: '#fff', fontWeight: '900', fontSize: 16 },
+  tablePays: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignContent: 'space-evenly' },
+  tablePay: { width: '50%', flexDirection: 'row', alignItems: 'center', gap: 4 },
+  tablePayText: { color: '#ffd84a', fontWeight: '900', fontSize: 12 },
+  lever: { width: 64, height: 64, borderRadius: 32, borderWidth: 4, borderColor: '#ffb0b0', backgroundColor: '#d01a1a', alignItems: 'center', justifyContent: 'center' },
+  leverText: { color: '#fff', fontWeight: '900', fontSize: 15 },
   banner: { position: 'absolute', alignSelf: 'center', top: '34%', paddingHorizontal: 30, paddingVertical: 10, borderRadius: 20, borderWidth: 4, borderColor: c.gold, backgroundColor: '#0e4a26ee' },
   bannerText: { color: '#ffe58a', fontWeight: '900', fontSize: 42, textShadowColor: '#ff8a2a', textShadowRadius: 18, textShadowOffset: { width: 0, height: 0 } },
 });

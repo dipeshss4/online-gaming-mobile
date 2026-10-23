@@ -344,8 +344,8 @@ await page.route('**/api/**', async route => {
       const base = ['ORANGE', 'LUCKY', 'SEVENS', 'LUCKY', 'GRAPE', 'LEMON', 'WILD', 'LEMON', 'LEMON', 'PLUM', 'CHERRY', 'SEVENS', 'LUCKY', 'SEVENS', 'BAR']
       const melons = ['ORANGE', 'GRAPE', 'PLUM', 'CHERRY', 'BAR', 'MELON', 'MELON', 'MELON', 'GRAPE', 'ORANGE', 'CHERRY', 'PLUM', 'ORANGE', 'GRAPE', 'LEMON']
       const plain = ['ORANGE', 'GRAPE', 'PLUM', 'CHERRY', 'BAR', 'CHERRY', 'BAR', 'GRAPE', 'PLUM', 'ORANGE', 'LEMON', 'PLUM', 'ORANGE', 'GRAPE', 'MELON']
-      const symbols = [...base, 'BONUS:BAR:800', 'FREE:10', ...melons, '+0', ...Array.from({ length: 9 }, () => [...plain, '+0']).flat()]
-      return json({ requestId: body.requestId, betId: 'cc1', gameCode: 'CITRUS_COAST', symbols, stake: body.stake, payout: 8.84, balance: 228.54, currency: 'USD', outcome: 'JACKPOT', multiplier: 29.47 })
+      const symbols = [...base, 'BONUS:5,9,15', 'FREE:10', ...melons, '+0', ...Array.from({ length: 9 }, () => [...plain, '+0']).flat()]
+      return json({ requestId: body.requestId, betId: 'cc1', gameCode: 'CITRUS_COAST', symbols, stake: body.stake, payout: 4.64, balance: 224.34, currency: 'USD', outcome: 'JACKPOT', multiplier: 15.47 })
     }
     if (path === '/api/games/JADE_FORTUNE/play') {
       // COINs on reels 1-3 start the free games, envelopes x4 pay two ways through the WILDs; the dragon is the one picked.
@@ -953,7 +953,7 @@ await audit('53-wild-buffalo-done')
 console.log('## wild buffalo  (pay boards, three aces, three coins, ten free games with the BULL, 2.50)')
 await page.getByLabel('Back to lobby').first().click()
 
-// Citrus Coast: lemons x4 through a bell, the LUCKY bonus stopping on the BAR's 800 line bets, ten free games at double.
+// Citrus Coast: lemons x4 through a bell, the LUCKY bonus pulled three times (BAR, bell, LUCKY), ten free games at double.
 await page.getByRole('tab', { name: 'SLOTS' }).click()
 await page.getByLabel("Play Citrus Coast").first().click()
 await page.getByTestId('game-loading').waitFor({ state: 'detached', timeout: 15000 }).catch(() => {})
@@ -961,15 +961,16 @@ await page.getByLabel('Spin').first().waitFor({ timeout: 15000 }).catch(() => fi
 await audit('56-citrus-coast')
 await page.getByRole('button', { name: 'Spin', exact: true }).click()
 await page.getByText(/4 LEMONS · LINE 1 · 0\.70/).first().waitFor({ timeout: 20000 }).catch(() => findings.push("Citrus Coast: four lemons through the bell never paid 0.70"))
-await page.getByText(/LUCKY BONUS · 8\.00/).first().waitFor({ timeout: 30000 }).catch(() => findings.push("Citrus Coast: the bonus never stopped on 8.00"))
+for (let pull = 0; pull < 3; pull++) await page.getByRole('button', { name: 'Pull the lever' }).click({ timeout: 20000 }).catch(() => findings.push(`Citrus Coast: lever pull ${pull + 1} failed`))
+await page.getByText(/LUCKY BONUS · 2\.00 · TOTAL 3\.80/).first().waitFor({ timeout: 30000 }).catch(() => findings.push("Citrus Coast: the bonus never totalled 3.80 (BAR, bell, LUCKY)"))
 await audit('56-citrus-coast-bonus')
 await page.getByText(/3 MELONS · LINE 1 · 0\.14 \(×2\)/).first().waitFor({ timeout: 30000 }).catch(() => findings.push("Citrus Coast: three melons never paid double in a free game"))
 await audit('56-citrus-coast-free')
-await page.getByText('WIN 8.84').waitFor({ timeout: 90000 }).catch(() => findings.push("Citrus Coast: the round never showed the server's 8.84"))
+await page.getByText('WIN 4.64').waitFor({ timeout: 90000 }).catch(() => findings.push("Citrus Coast: the round never showed the server's 4.64"))
 await page.getByRole('button', { name: /Tap to skip the count/ }).click({ timeout: 8000 }).catch(() => {})
 await page.getByRole('button', { name: /Tap to collect/ }).click({ timeout: 8000 }).catch(() => {})
 await audit('56-citrus-coast-done')
-console.log('## citrus coast  (30 lines, lemons x4 through a bell, LUCKY bonus 8.00, ten free games at double, 8.84)')
+console.log('## citrus coast  (30 lines, lemons x4 through a bell, LUCKY bonus three pulls 3.80, ten free games at double, 4.64)')
 await page.getByLabel('Back to lobby').first().click()
 
 // Jade Fortune: pick the GOLD dragon, COINs on three reels, envelopes x4 two ways, ten free games with four KOI at x15.
