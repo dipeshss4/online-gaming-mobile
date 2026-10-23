@@ -30,6 +30,7 @@ const BY_KIND: Record<string, string[]> = {
   RISE_5X6: ['Curtains rise on every reel: 3 to 6 rows, up to 7,776 ways.', 'BONUS on reels 2, 3 and 4 opens the pick screen: up to 20 free spins.'],
   HIT_5X3: ['HIT pays anywhere: five or more pay up to 500x your bet.', 'FREE on reels 1, 3 and 5 starts 10 free games.'],
   NUMBER_3: ['What you see is what you get: the reels make the number you win.', 'The multiplier reel multiplies it by up to 10.'],
+  WAYS_5X3: ['243 ways: symbols pay on adjacent reels from the left, once for every way.', 'Pick a dragon beside the reels: it sets the free games three COIN reels start.', 'Every dragon is worth the same on average; fewer games come with bigger multipliers.'],
   WAYS_5X4: ['1,024 ways: symbols pay on adjacent reels from the left.', 'Three DYNAMITE open the vault: dig down to the safes and the GRAND jackpot.'],
   WHEEL_5X3: ['Six or more WHEEL symbols spin the prize wheel, up to ×25.', 'Three TICKETs start 6 free games with a BIG symbol on reels 2-4.'],
   LINES_5X3: ['Fifteen lines pay left to right from the first reel.', 'Every DOUBLE wild in a win doubles it: two make it 4x.'],
