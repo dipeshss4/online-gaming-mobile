@@ -1130,9 +1130,96 @@ JUNGLE_TITAN = {'HELMET': pith_helmet, 'AMBER': amber_fossil, 'IDOL': golden_ido
     'J': lambda: card_rank('J', (.05, .25, .75)), '10': lambda: card_rank('10', (.8, .05, .05)),
     'WILD': titan_medallion, 'TOWER': tower_scatter,
     'GREEN': lambda: titan_medallion((.05, .5, .15), '15 SPINS'), 'BLUE': lambda: titan_medallion((.05, .2, .75), '10 SPINS'), 'RED': lambda: titan_medallion((.7, .04, .04), '5 SPINS')}
+# ---------------------------------------------------------------- Cheeky Monkey (20 lines)
+def banana_bunch():
+    """A bunch of three ripe bananas fanning out from one green stem, each a curved crescent."""
+    skin = mat('Banana', (1, .76, .06), rough=.35, coat=.4)
+    stem = (0, 1.0, 0)
+    for k, fan in enumerate((-32, 0, 32)):
+        f = math.radians(fan); pts = []
+        for i in range(11):
+            t = i / 10; a = math.radians(-20 + t * 130)          # an arc bowing outward and down from the stem
+            x, y = math.sin(a) * 1.1 - .38, math.cos(a) * 1.1 - .1
+            pts.append((stem[0] + (x * math.cos(f) - (y - 1.0) * math.sin(f)) * .95, stem[1] + (x * math.sin(f) + (y - 1.0) * math.cos(f)) * .95 - .05, (k - 1) * .12))
+        tube(pts, .22, skin)
+        sphere(pts[0], (.16, .16, .16), skin, 16)
+        sphere(pts[-1], (.12, .12, .12), mat('BananaTip', (.3, .2, .05), rough=.5), 16)
+    tube([(0, 1.0, 0), (.05, 1.35, .05)], .1, mat('BananaStem', (.35, .5, .1), rough=.5))
+    sphere((0, .98, 0), (.16, .14, .16), mat('BananaStem2', (.4, .45, .12), rough=.5), 16)
+
+def toucan():
+    """A toucan perched side on: black body, white chest, a huge orange and yellow beak, blue eye ring."""
+    black, white = BLACK(), WHITE()
+    sphere((-.15, -.1, 0), (.62, .85, .5), black, 48)
+    sphere((.18, .15, .25), (.32, .45, .2), mat('Chest', (1, .95, .7), rough=.3), 32)
+    sphere((.05, .75, .05), (.42, .38, .38), black, 32)
+    sphere((.2, .82, .32), (.12, .12, .06), mat('EyeRing', (.1, .55, 1), rough=.2, coat=1), 16); sphere((.22, .84, .37), (.05, .05, .04), black, 12)
+    beak = sphere((.72, .68, .08), (.6, .22, .24), mat('Beak', (1, .5, .02), rough=.15, coat=1), 32); beak.rotation_euler = (0, 0, math.radians(-14))
+    sphere((.5, .76, .14), (.3, .17, .22), mat('BeakTop', (1, .86, .1), rough=.15, coat=1), 24)
+    sphere((1.24, .55, .06), (.1, .09, .1), mat('BeakTip', (.8, .05, .05), rough=.2), 16)
+    prism([(-.45, -.8), (-.6, -1.5), (-.25, -1.45), (-.1, -.85)], .1, .05, black, .02)
+    tube([(-.6, -1.0, -.1), (.6, -1.0, -.1)], .07, mat('Branch', (.3, .17, .07), rough=.6))
+
+def jungle_snake():
+    """A coiled green snake rearing its head, yellow belly and a forked red tongue."""
+    skin = mat('Snake', (.15, .6, .12), rough=.3, coat=.6, bump=.3, bump_scale=80)
+    coil = [(math.cos(t) * (.85 - t * .06), math.sin(t) * (.5 - t * .03) - .5, t * .05) for t in [i * .3 for i in range(22)]]
+    tube(coil, .2, skin)
+    neck = [(.1, -.4, .4), (.15, .2, .45), (0, .7, .4)]
+    tube(neck, .19, skin)
+    sphere((0, .82, .4), (.3, .22, .2), skin, 32)
+    for x in (-.12, .12): sphere((x, .92, .55), (.06, .05, .04), mat('SnakeEye', (1, .9, .1), emission=(1, .8, .1), strength=.5), 12)
+    tube([(0, .62, .5), (0, .45, .6), (-.05, .35, .62)], .02, mat('Tongue', (.85, .05, .05), rough=.3))
+
+def bongo_drums():
+    """Two bongo drums bound together: carved wood shells, pale skins and brass studs."""
+    for x, r, h in ((-.5, .6, 1.1), (.55, .5, .95)):
+        bpy.ops.mesh.primitive_cylinder_add(vertices=64, radius=r, depth=h, location=(x, -.1, 0)); d = bpy.context.object
+        d.rotation_euler = (math.radians(-60), 0, 0); bv = d.modifiers.new('Bevel', 'BEVEL'); bv.width = .05; bv.segments = 4; bpy.ops.object.shade_smooth()
+        add(d, mat('BongoWood', (.45, .22, .08), rough=.4, coat=.6, bump=.2, bump_scale=30))
+        bpy.ops.mesh.primitive_cylinder_add(vertices=64, radius=r * .94, depth=.03, location=(x, -.1 + h / 2 * math.sin(math.radians(60)), h / 2 * math.cos(math.radians(60)))); sk = bpy.context.object
+        sk.rotation_euler = (math.radians(-60), 0, 0); add(sk, mat('BongoSkin', (.95, .87, .66), rough=.55))
+        for k in range(10):
+            a = k * 2 * math.pi / 10; sphere((x + r * math.cos(a), -.1 + r * .5 * math.sin(a) + .35, .25 + r * .85 * math.sin(a) * .5), (.04, .04, .04), GOLD(), 8)
+    rounded_box((.3, .3, .3), .05, mat('Tie', (.75, .1, .05), rough=.4), loc=(0, -.1, 0))
+
+def monkey_face(colour=(.2, .1, .04)):
+    """A grinning monkey's face: a round brown head, big ears, a pale muzzle with a wide toothy grin."""
+    fur = mat('MonkeyFur', colour, rough=.7, bump=.5, bump_scale=110)
+    sphere((0, .05, 0), (.8, .76, .55), fur, 48)
+    for x in (-.85, .85):
+        sphere((x, .1, -.05), (.26, .3, .12), fur, 24); sphere((x, .1, .02), (.15, .19, .06), mat('EarIn', (.95, .7, .55), rough=.5), 16)
+    face = mat('MonkeyFace', (.98, .8, .62), rough=.45)
+    sphere((-.22, .2, .4), (.26, .28, .14), face, 24); sphere((.22, .2, .4), (.26, .28, .14), face, 24)
+    sphere((0, -.25, .38), (.48, .32, .2), face, 32)
+    for x in (-.22, .22): sphere((x, .22, .52), (.1, .12, .06), WHITE(), 16); sphere((x + .02, .2, .57), (.05, .06, .04), BLACK(), 12)
+    sphere((0, -.36, .56), (.32, .1, .06), mat('Grin', (.35, .02, .05), rough=.3), 24)
+    for k in range(6): rounded_box((.08, .07, .05), .015, WHITE(), loc=(-.2 + k * .08, -.31, .6))
+
+def monkey_wild():
+    """The WILD: the grinning monkey in a bamboo frame, WILD on a leaf-green plaque."""
+    for (x0, y0, x1, y1) in ((-1.05, -1.05, -1.05, 1.05), (1.05, -1.05, 1.05, 1.05), (-1.05, 1.05, 1.05, 1.05), (-1.05, -1.05, 1.05, -1.05)):
+        tube([(x0, y0, -.2), (x1, y1, -.2)], .08, mat('Bamboo', (.55, .65, .2), rough=.4, coat=.4))
+    rounded_box((2.0, 2.0, .1), .05, mat('Jungle', (.05, .3, .1), rough=.5), loc=(0, 0, -.35))
+    monkey_face()
+    rounded_box((1.7, .45, .12), .1, mat('WildPlate', (.2, .55, .05), rough=.15, coat=1), loc=(0, -.85, .5))
+    text('WILD', .4, .06, .015, mat('WildInk', (1, .9, .3), metallic=.6, rough=.2, emission=(1, .6, .1), strength=.3), loc=(0, -.87, .6))
+
+def mad_monkey():
+    """MAD MONKEY: the scatter, a wooden sign reading MAD MONKEY with a roaring red-faced monkey above it."""
+    monkey_face((.32, .06, .03))
+    rounded_box((2.2, .9, .16), .1, mat('Sign', (.45, .25, .08), rough=.5, bump=.2, bump_scale=30), loc=(0, -.95, .3))
+    rounded_box((2.3, 1.0, .1), .1, GOLD(), loc=(0, -.95, .22))
+    text('MAD', .34, .05, .012, mat('MadInk', (1, .85, .2), metallic=.5, rough=.2), loc=(0, -.78, .45))
+    text('MONKEY', .3, .05, .012, mat('MadInk2', (1, .85, .2), metallic=.5, rough=.2), loc=(0, -1.12, .45))
+
+CHEEKY_MONKEY = {'BANANA': banana_bunch, 'TOUCAN': toucan, 'SNAKE': jungle_snake, 'DRUM': bongo_drums, 'TIKI': tiki_totem,
+    'A': lambda: card_rank('A', (.85, .15, .55)), 'K': lambda: card_rank('K', (.8, .1, .1)), 'Q': lambda: card_rank('Q', (.9, .45, .05)),
+    'J': lambda: card_rank('J', (.1, .4, .85)), '10': lambda: card_rank('10', (.15, .6, .15)),
+    'WILD': monkey_wild, 'MADMONKEY': mad_monkey}
 # Each classic game's FREE SPINS scatter: the star coin with its ribbon (Seven Stars' scatter).
 for builds in (STARS_STRIPES, DIAMOND, INFERNO, TENX): builds['SCATTER'] = video_scatter
-CLASSIC_SETS = {'SS': STARS_STRIPES, 'DW': DIAMOND, 'IJ': INFERNO, 'PZ': PIAZZA, 'TX': TENX, 'CW': CARNIVAL, 'DV': DYNAMITE_VAULT, 'SD': SIMPLE_DOLLAR, 'BH': BLAZING, 'QH': QUICK_HIT, 'WB': WILD_BUFFALO, 'FR': FRUIT_STAND, 'JF': JADE_FORTUNE, 'CC': CITRUS_COAST, 'JT': JUNGLE_TITAN}
+CLASSIC_SETS = {'SS': STARS_STRIPES, 'DW': DIAMOND, 'IJ': INFERNO, 'PZ': PIAZZA, 'TX': TENX, 'CW': CARNIVAL, 'DV': DYNAMITE_VAULT, 'SD': SIMPLE_DOLLAR, 'BH': BLAZING, 'QH': QUICK_HIT, 'WB': WILD_BUFFALO, 'FR': FRUIT_STAND, 'JF': JADE_FORTUNE, 'CC': CITRUS_COAST, 'JT': JUNGLE_TITAN, 'CM': CHEEKY_MONKEY}
 
 
 # ---------------------------------------------------------------- the fish tables: bosses and seabeds
@@ -1276,8 +1363,8 @@ TILES = {
         (fire('MAJOR'), (0, 1.2, .3), 2.3, (0, 0, 0)), (fire('MINOR'), (-1.95, .95, 0), 1.45, (0, 0, 0)), (fire('MINI'), (1.95, .95, 0), 1.45, (0, 0, 0))]),
     'ASCENT_CRASH': dict(bg=SPACE, name='ASCENT\nCRASH', font='titan', sparkle=(.8, .9, 1), pieces=[
         (rocket, (.3, .9, .2), 2.9, (0, 0, 0)), (lux('COIN'), (-2.1, .9, .2), 1.4, (0, 0, 14)), (star, (2.2, 1.6, 0), .9, (0, 0, -12))]),
-    'SOLAR_SEVENS': dict(bg=((1, 1, .7), (1, .55, .05), (.25, .05, .0)), name='SOLAR\nSEVENS', font='titan', rays=26, ray_strength=.35, pieces=[
-        (seven, (-1.6, 1.0, 0), 1.9, (0, 0, 10)), (seven, (1.6, 1.0, 0), 1.9, (0, 0, -10)), (star, (0, 1.4, .4), 1.9, (0, 0, 0))]),
+    'SOLAR_SEVENS': dict(bg=((.7, 1, .5), (.08, .4, .12), (.01, .08, .02)), name='CHEEKY\nMONKEY', font='titan', outline=(.03, .1, .02), sparkle=(1, .95, .6), pieces=[
+        (banana_bunch, (-1.85, .95, 0), 1.5, (0, 0, 12)), (monkey_wild, (0, 1.15, .3), 2.3, (0, 0, 0)), (toucan, (1.85, .95, 0), 1.5, (0, 0, -10))]),
     'CITRUS_COAST': dict(bg=((1, .95, .6), (.05, .6, .7), (.0, .08, .15)), name='CITRUS\nCOAST', font='lucky', pieces=[
         (lemon, (-1.6, 1.05, 0), 1.9, (0, 0, 15)), (orange, (1.6, 1.0, 0), 1.6, (0, 0, 0)), (watermelon, (0, 1.35, .4), 1.8, (0, 0, 0))]),
     'JADE_FORTUNE': dict(bg=JADE, name='JADE\nFORTUNE', font='abril', outline=(.0, .07, .03), pieces=[

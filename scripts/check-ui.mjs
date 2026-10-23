@@ -57,6 +57,10 @@ const games = [
     engine: { layout: 'SHAPED_6', symbols: ['HELMET', 'AMBER', 'IDOL', 'CAMERA', 'SHIP', 'TOTEM', 'A', 'K', 'Q', 'J', '10', 'WILD', 'TOWER'], payline: [], rules: ['Six reels pay 1,600 ways.'], lines: [],
       art: { rows: '5,5,4,4,2,2', freeRows: '5,5,5,5,4,4', GREEN: '15', BLUE: '10', RED: '5' }, paytable: [] },
     presentation: { eyebrow: 'House original', tagline: 'Wake the titan', badge: 'NEW · 1,600 WAYS', tileSubtitle: 'PICK YOUR TITAN', collection: 'Originals' } },
+  { code: 'SOLAR_SEVENS', name: 'Cheeky Monkey', description: '20 lines.', minStake: 0.2, maxStake: 40, engineType: 'LINES_5X4', featuredSymbol: 'WILD',
+    engine: { layout: 'LINES_5X4', symbols: ['BANANA', 'TOUCAN', 'SNAKE', 'DRUM', 'TIKI', 'A', 'K', 'Q', 'J', '10', 'WILD', 'MADMONKEY'], payline: [], rules: ['Five reels of four rows and 20 lines.'], lines: [],
+      art: { freeSpins: '10', freeFactor: '3' }, paytable: [] },
+    presentation: { eyebrow: 'House original', tagline: 'Go bananas', badge: 'NEW · 20 LINES', tileSubtitle: 'MAD MONKEY FREE SPINS', collection: 'Originals' } },
   { code: 'ROULETTE', name: 'Roulette', description: 'European single-zero table with multi-bet tickets.', minStake: 0.1, maxStake: 100, engineType: 'ROULETTE', engine: { ...engine, layout: 'ROULETTE' }, presentation: { tileSubtitle: 'Table · From 0.10 credits' } },
   { code: 'DRAGON_TIDE', name: 'Dragon Tide', description: 'Fish-table shooter.', minStake: 0.1, maxStake: 10, engineType: 'FISH', featuredSymbol: 'DRAGON',
     engine: { layout: 'FISH', symbols: ['SHRIMP', 'SHARK', 'DRAGON'], payline: [0, 1], rules: ['Each bullet costs the bet when it hits a creature.'],
@@ -288,6 +292,15 @@ await page.route('**/api/**', async route => {
   if (path.startsWith('/api/games/') && path.endsWith('/play')) {
     // A paying round when the scenario asks for one, so the win celebration can be checked.
     const body = JSON.parse(route.request().postData() || '{}')
+    if (path === '/api/games/SOLAR_SEVENS/play') {
+      // Four tikis through a WILD on the middle line (30 x 2 = 60 line bets), three MAD MONKEYs (200), then ten free
+      // spins, the first with five bananas on the top line at triple.
+      const base = ['MADMONKEY', 'K', 'Q', 'J', 'A', 'TIKI', 'WILD', 'TIKI', 'TIKI', 'Q', '10', 'J', 'MADMONKEY', 'K', 'A', 'Q', 'A', '10', 'J', 'MADMONKEY']
+      const bananas = ['K', 'Q', 'J', 'A', '10', 'BANANA', 'BANANA', 'BANANA', 'BANANA', 'BANANA', 'Q', 'J', 'A', 'K', 'TIKI', 'A', '10', 'K', 'Q', 'J']
+      const plain = ['K', 'Q', 'J', 'A', '10', 'A', '10', 'K', 'Q', 'J', 'Q', 'J', 'A', 'K', 'TIKI', '10', 'K', 'Q', 'J', 'A']
+      const symbols = [...base, 'FREE:10', ...bananas, '+0', ...Array.from({ length: 9 }, () => [...plain, '+0']).flat()]
+      return json({ requestId: body.requestId, betId: 'cm1', gameCode: 'SOLAR_SEVENS', symbols, stake: body.stake, payout: 16.3, balance: 236.0, currency: 'USD', outcome: 'JACKPOT', multiplier: 81.5 })
+    }
     if (path === '/api/games/ROULETTE/play') {
       // The ball drops into 19: RED pays even money.
       return json({ requestId: body.requestId, betId: 'rl1', gameCode: 'ROULETTE', symbols: ['19', 'RED', 'ODD', 'HIGH', 'MULTI:1', `red:${body.stake}:${body.stake * 2}`], stake: body.stake, payout: Math.round(body.stake * 200) / 100, balance: 220.1, currency: 'USD', outcome: 'SMALL_WIN', multiplier: 2 })
@@ -970,6 +983,25 @@ await page.getByRole('button', { name: /Tap to skip the count/ }).click({ timeou
 await page.getByRole('button', { name: /Tap to collect/ }).click({ timeout: 8000 }).catch(() => {})
 await audit('53-wild-buffalo-done')
 console.log('## wild buffalo  (pay boards, three aces, three coins, ten free games with the BULL, 2.50)')
+await page.getByLabel('Back to lobby').first().click()
+
+// Cheeky Monkey: four tikis doubled by a WILD, three MAD MONKEYs, ten free spins with five bananas at triple.
+await page.getByRole('tab', { name: 'SLOTS' }).click()
+await page.getByLabel("Play Cheeky Monkey").first().click()
+await page.getByTestId('game-loading').waitFor({ state: 'detached', timeout: 15000 }).catch(() => {})
+await page.getByLabel('Spin').first().waitFor({ timeout: 15000 }).catch(() => findings.push("Cheeky Monkey: the game did not open"))
+await audit('59-cheeky-monkey')
+await page.getByRole('button', { name: 'Spin', exact: true }).click()
+await page.getByText(/3 MAD MONKEYS · 2\.00/).first().waitFor({ timeout: 20000 }).catch(() => findings.push("Cheeky Monkey: three MAD MONKEYs never paid 2.00"))
+await page.getByText(/4 TIKIS · LINE 1 · 0\.60 · WILD ×2/).first().waitFor({ timeout: 20000 }).catch(() => findings.push("Cheeky Monkey: the WILD never doubled four tikis to 0.60"))
+await page.getByText('10 FREE SPINS').first().waitFor({ timeout: 30000 }).catch(() => findings.push("Cheeky Monkey: the free spins never started"))
+await page.getByText(/5 BANANAS · LINE 1 · 30\.00 \(×3\)/).first().waitFor({ timeout: 30000 }).catch(() => findings.push("Cheeky Monkey: five bananas never paid 30.00 at triple"))
+await audit('59-cheeky-monkey-free')
+await page.getByText('WIN 16.30').waitFor({ timeout: 90000 }).catch(() => findings.push("Cheeky Monkey: the round never showed the server's 16.30"))
+await page.getByRole('button', { name: /Tap to skip the count/ }).click({ timeout: 8000 }).catch(() => {})
+await page.getByRole('button', { name: /Tap to collect/ }).click({ timeout: 8000 }).catch(() => {})
+await audit('59-cheeky-monkey-done')
+console.log('## cheeky monkey  (20 lines, WILD doubles four tikis, three MAD MONKEYs, ten free spins, five bananas x3, 16.30)')
 await page.getByLabel('Back to lobby').first().click()
 
 // Roulette: a chip on RED, the wheel spins and the ball runs, drops and lands in 19.

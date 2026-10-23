@@ -67,7 +67,7 @@ export const LOGO_ART: Record<string, { source: number; ratio: number }> = {
   SHARK_FRENZY: { source: require('../assets/logos/SHARK_FRENZY.png'), ratio: 7.826 },
   SHERIFFS_GOLD: { source: require('../assets/logos/SHERIFFS_GOLD.png'), ratio: 7.742 },
   SIMPLE_DOLLAR: { source: require('../assets/logos/SIMPLE_DOLLAR.png'), ratio: 8.09 },
-  SOLAR_SEVENS: { source: require('../assets/logos/SOLAR_SEVENS.png'), ratio: 7.742 },
+  SOLAR_SEVENS: { source: require('../assets/logos/SOLAR_SEVENS.png'), ratio: 8.675 },
   STARBALL_KENO: { source: require('../assets/logos/STARBALL_KENO.png'), ratio: 8.372 },
   STARS_STRIPES_7S: { source: require('../assets/logos/STARS_STRIPES_7S.png'), ratio: 10.286 },
   TEN_X_TRIPLE: { source: require('../assets/logos/TEN_X_TRIPLE.png'), ratio: 5.806 },
