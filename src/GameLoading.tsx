@@ -30,6 +30,7 @@ const BY_KIND: Record<string, string[]> = {
   RISE_5X6: ['Curtains rise on every reel: 3 to 6 rows, up to 7,776 ways.', 'BONUS on reels 2, 3 and 4 opens the pick screen: up to 20 free spins.'],
   HIT_5X3: ['HIT pays anywhere: five or more pay up to 500x your bet.', 'FREE on reels 1, 3 and 5 starts 10 free games.'],
   NUMBER_3: ['What you see is what you get: the reels make the number you win.', 'The multiplier reel multiplies it by up to 10.'],
+  PANDA_5X3: ['30 lines pay left to right from the first reel.', 'A treasure POT on reels 1, 3 and 5 at once starts 5 free spins.', 'In free spins the WILD reel walks left, or reels 4 and 5 stay WILD if a WILD lands first.'],
   LINES_5X4: ['20 lines pay left to right from the first reel; bananas pay from two.', 'A monkey WILD doubles every line it is part of.', 'Three MAD MONKEYs anywhere start 10 free spins with every win tripled.'],
   SHAPED_6: ['Six reels of 5, 5, 4, 4, 2 and 2 rows pay 1,600 ways from the left.', 'Pick a titan beside the reels: it sets the free spins four TOWERs start.', 'In free spins the reels grow to 10,000 ways and wilds land as whole reels.'],
   LINES_30: ['30 lines pay left to right from the first reel; the bell is wild on every reel.', '777 on reels 2, 3 and 4 at once: 10 free games with every win doubled.', 'LUCKY on reels 2, 3 and 4 at once spins a bonus prize up to 2,000 line bets.'],

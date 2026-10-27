@@ -61,6 +61,10 @@ const games = [
     engine: { layout: 'LINES_5X4', symbols: ['BANANA', 'TOUCAN', 'SNAKE', 'DRUM', 'TIKI', 'A', 'K', 'Q', 'J', '10', 'WILD', 'MADMONKEY'], payline: [], rules: ['Five reels of four rows and 20 lines.'], lines: [],
       art: { freeSpins: '10', freeFactor: '3' }, paytable: [] },
     presentation: { eyebrow: 'House original', tagline: 'Go bananas', badge: 'NEW · 20 LINES', tileSubtitle: 'MAD MONKEY FREE SPINS', collection: 'Originals' } },
+  { code: 'BAMBOO_PANDA', name: 'Bamboo Panda', description: '30 lines.', minStake: 0.3, maxStake: 30, engineType: 'PANDA_5X3', featuredSymbol: 'WILD',
+    engine: { layout: 'PANDA_5X3', symbols: ['PANDA', 'CHARM', 'SHOOTS', 'A', 'K', 'Q', 'J', '10', 'WILD', 'POT'], payline: [], rules: ['Five reels of three rows and 30 lines.'], lines: [],
+      art: { freeSpins: '5' }, paytable: [] },
+    presentation: { eyebrow: 'House original', tagline: 'The panda walks the reels', badge: 'NEW · WALKING WILDS', tileSubtitle: 'WALKING WILD FREE SPINS', collection: 'Originals' } },
   { code: 'ROULETTE', name: 'Roulette', description: 'European single-zero table with multi-bet tickets.', minStake: 0.1, maxStake: 100, engineType: 'ROULETTE', engine: { ...engine, layout: 'ROULETTE' }, presentation: { tileSubtitle: 'Table · From 0.10 credits' } },
   { code: 'DRAGON_TIDE', name: 'Dragon Tide', description: 'Fish-table shooter.', minStake: 0.1, maxStake: 10, engineType: 'FISH', featuredSymbol: 'DRAGON',
     engine: { layout: 'FISH', symbols: ['SHRIMP', 'SHARK', 'DRAGON'], payline: [0, 1], rules: ['Each bullet costs the bet when it hits a creature.'],
@@ -300,6 +304,15 @@ await page.route('**/api/**', async route => {
       const plain = ['K', 'Q', 'J', 'A', '10', 'A', '10', 'K', 'Q', 'J', 'Q', 'J', 'A', 'K', 'TIKI', '10', 'K', 'Q', 'J', 'A']
       const symbols = [...base, 'FREE:10', ...bananas, '+0', ...Array.from({ length: 9 }, () => [...plain, '+0']).flat()]
       return json({ requestId: body.requestId, betId: 'cm1', gameCode: 'SOLAR_SEVENS', symbols, stake: body.stake, payout: 16.3, balance: 236.0, currency: 'USD', outcome: 'JACKPOT', multiplier: 81.5 })
+    }
+    if (path === '/api/games/BAMBOO_PANDA/play') {
+      // Four pandas on the middle line (50 line bets) and a POT on reels 1, 3 and 5; then five free spins that stay:
+      // a WILD on reel 4 joins reel 5, and the first pays five pandas through the two WILD reels (500).
+      const base = ['POT', 'K', 'Q', 'J', 'A', 'PANDA', 'PANDA', 'PANDA', 'PANDA', 'Q', '10', 'J', 'POT', 'K', 'POT']
+      const first = ['K', 'Q', 'A', 'WILD', 'WILD', 'PANDA', 'PANDA', 'PANDA', 'WILD', 'WILD', '10', '10', 'Q', 'WILD', 'WILD']
+      const plain = ['K', 'Q', 'A', 'WILD', 'WILD', 'J', '10', 'Q', 'WILD', 'WILD', 'A', 'K', 'J', 'WILD', 'WILD']
+      const symbols = [...base, 'FREE:5', 'W:3,4', ...first, '+0', ...Array.from({ length: 4 }, () => ['W:3,4', ...plain, '+0']).flat()]
+      return json({ requestId: body.requestId, betId: 'bp1', gameCode: 'BAMBOO_PANDA', symbols, stake: body.stake, payout: 5.5, balance: 225.2, currency: 'USD', outcome: 'BIG_WIN', multiplier: 18.33 })
     }
     if (path === '/api/games/ROULETTE/play') {
       // The ball drops into 19: RED pays even money.
@@ -1002,6 +1015,24 @@ await page.getByRole('button', { name: /Tap to skip the count/ }).click({ timeou
 await page.getByRole('button', { name: /Tap to collect/ }).click({ timeout: 8000 }).catch(() => {})
 await audit('59-cheeky-monkey-done')
 console.log('## cheeky monkey  (20 lines, WILD doubles four tikis, three MAD MONKEYs, ten free spins, five bananas x3, 16.30)')
+await page.getByLabel('Back to lobby').first().click()
+
+// Bamboo Panda: four pandas, POTs on reels 1, 3 and 5, five free spins where reels 4 and 5 stay WILD, five pandas.
+await page.getByLabel("Play Bamboo Panda").first().click()
+await page.getByTestId('game-loading').waitFor({ state: 'detached', timeout: 15000 }).catch(() => {})
+await page.getByLabel('Spin').first().waitFor({ timeout: 15000 }).catch(() => findings.push("Bamboo Panda: the game did not open"))
+await audit('60-bamboo-panda')
+await page.getByRole('button', { name: 'Spin', exact: true }).click()
+await page.getByText(/4 PANDAS · LINE 1 · 0\.50/).first().waitFor({ timeout: 20000 }).catch(() => findings.push("Bamboo Panda: four pandas never paid 0.50"))
+await page.getByText('5 FREE SPINS').first().waitFor({ timeout: 30000 }).catch(() => findings.push("Bamboo Panda: the free spins never started"))
+await page.getByText('REELS 4 + 5 STAY WILD').first().waitFor({ timeout: 30000 }).catch(() => findings.push("Bamboo Panda: reels 4 and 5 never stayed WILD"))
+await page.getByText(/5 PANDAS · LINE 1 · 5\.00/).first().waitFor({ timeout: 30000 }).catch(() => findings.push("Bamboo Panda: five pandas through the WILD reels never paid 5.00"))
+await audit('60-bamboo-panda-free')
+await page.getByText('WIN 5.50').waitFor({ timeout: 90000 }).catch(() => findings.push("Bamboo Panda: the round never showed the server's 5.50"))
+await page.getByRole('button', { name: /Tap to skip the count/ }).click({ timeout: 8000 }).catch(() => {})
+await page.getByRole('button', { name: /Tap to collect/ }).click({ timeout: 8000 }).catch(() => {})
+await audit('60-bamboo-panda-done')
+console.log('## bamboo panda  (30 lines, four pandas, POTs on 1/3/5, five free spins with reels 4 + 5 WILD, five pandas, 5.50)')
 await page.getByLabel('Back to lobby').first().click()
 
 // Roulette: a chip on RED, the wheel spins and the ball runs, drops and lands in 19.

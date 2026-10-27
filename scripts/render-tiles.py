@@ -1217,9 +1217,122 @@ CHEEKY_MONKEY = {'BANANA': banana_bunch, 'TOUCAN': toucan, 'SNAKE': jungle_snake
     'A': lambda: card_rank('A', (.85, .15, .55)), 'K': lambda: card_rank('K', (.8, .1, .1)), 'Q': lambda: card_rank('Q', (.9, .45, .05)),
     'J': lambda: card_rank('J', (.1, .4, .85)), '10': lambda: card_rank('10', (.15, .6, .15)),
     'WILD': monkey_wild, 'MADMONKEY': mad_monkey}
+# ---------------------------------------------------------------- Bamboo Panda (30 lines)
+PANDA_WHITE = lambda: mat('PandaWhite', (.95, .94, .9), rough=.75, bump=.35, bump_scale=120)
+PANDA_BLACK = lambda: mat('PandaBlack', (.03, .03, .035), rough=.7, bump=.35, bump_scale=120)
+BAMBOO = lambda: mat('BambooCane', (.35, .62, .12), rough=.3, coat=.6, bump=.05, bump_scale=30)
+
+def panda_face(loc=(0, 0, 0), k=1.0):
+    """A panda's face: a round white head, black ears, tilted black eye patches with bright eyes, a black nose and a smile."""
+    x0, y0, z0 = loc
+    P = lambda x, y, z: (x0 + x * k, y0 + y * k, z0 + z * k)
+    S = lambda a, b, c: (a * k, b * k, c * k)
+    white, black = PANDA_WHITE(), PANDA_BLACK()
+    sphere(P(0, 0, 0), S(.82, .74, .62), white, 48)
+    for x in (-.62, .62): sphere(P(x, .58, -.08), S(.26, .26, .18), black, 24)
+    for x in (-.28, .28):
+        patch = sphere(P(x, .08, .48), S(.2, .27, .1), black, 24); patch.rotation_euler = (0, 0, math.radians(-30 if x < 0 else 30))
+        sphere(P(x * 1.05, .11, .56), S(.085, .095, .05), WHITE(), 16); sphere(P(x * 1.05 + .01, .1, .6), S(.05, .055, .03), BLACK(), 12)
+        sphere(P(x * 1.05 - .02, .14, .63), S(.018, .018, .01), mat('Gleam', (1, 1, 1), emission=(1, 1, 1), strength=2), 8)
+    sphere(P(0, -.12, .6), S(.13, .08, .07), black, 16)
+    tube([P(-.14, -.28, .58), P(0, -.34, .62), P(.14, -.28, .58)], .018 * k, black)
+    for x in (-.42, .42): sphere(P(x, -.22, .5), S(.1, .06, .03), mat('Blush', (1, .45, .5), rough=.6), 12)
+
+def bamboo_cane(x, y0, y1, r=.11, joints=4):
+    """A green bamboo cane from y0 to y1 with darker rings at its joints."""
+    tube([(x, y0, 0), (x, y1, 0)], r, BAMBOO())
+    ring = mat('BambooJoint', (.2, .4, .06), rough=.35, coat=.5)
+    for j in range(1, joints + 1):
+        y = y0 + (y1 - y0) * j / (joints + 1)
+        bpy.ops.mesh.primitive_torus_add(major_radius=r, minor_radius=r * .22, location=(x, y, 0)); t = bpy.context.object
+        t.rotation_euler = (math.radians(90), 0, 0); bpy.ops.object.shade_smooth(); add(t, ring)
+
+def bamboo_leaf(loc, angle, length=.5):
+    o = sphere(loc, (length, length * .22, .03), mat('BambooLeaf', (.18, .55, .1), rough=.35, coat=.4), 24)
+    o.rotation_euler = (math.radians(15), 0, math.radians(angle)); return o
+
+def sitting_panda():
+    """PANDA: a round panda sitting up, munching a bamboo stalk held in both black paws."""
+    white, black = PANDA_WHITE(), PANDA_BLACK()
+    sphere((0, -.75, -.1), (.85, .75, .62), white, 48)
+    for x in (-.55, .55): sphere((x, -1.3, .2), (.3, .22, .28), black, 24)
+    bamboo_cane(.05, -1.0, .75, r=.07, joints=2)
+    for a, y in ((40, .55), (-35, .7), (60, .82)): bamboo_leaf((.05 + .25 * math.copysign(1, a), y, .1), a, .35)
+    for x in (-.32, .38): sphere((x, -.42, .45), (.22, .3, .2), black, 24)
+    panda_face((0, .35, .05), .8)
+
+def lucky_charm():
+    """CHARM: a string of five gold coins with square holes, tied with a red knot to a bamboo stem, a red tassel below."""
+    tube([(-.95, -.95, -.2), (.95, 1.05, -.2)], .07, BAMBOO())
+    for k in range(5):
+        t = (k + .7) / 6.4; x, y = -.75 + 1.5 * t, -.75 + 1.55 * t
+        bpy.ops.mesh.primitive_cylinder_add(vertices=48, radius=.34, depth=.08, location=(x + .18, y - .18, .05 + k * .02)); c = bpy.context.object
+        c.rotation_euler = (math.radians(10), math.radians(-10), 0); bv = c.modifiers.new('Bevel', 'BEVEL'); bv.width = .02; bv.segments = 3
+        bpy.ops.object.shade_smooth(); add(c, SATIN_GOLD())
+        rounded_box((.16, .16, .14), .02, mat('CoinHole', (.25, .05, .02), rough=.4), loc=(x + .18, y - .18, .07 + k * .02))
+    red = mat('Knot', (.75, .02, .03), rough=.3, coat=.6)
+    sphere((.75, .75, .2), (.2, .2, .14), red, 24)
+    for a in (-30, 30, 150, 210): o = sphere((.75 + .22 * math.cos(math.radians(a)), .75 + .22 * math.sin(math.radians(a)), .18), (.16, .08, .08), red, 16); o.rotation_euler = (0, 0, math.radians(a))
+    for k in range(7): tube([(.75, .6, .2), (.62 + k * .045, -.15, .25 + k * .01)], .025, red)
+    rounded_box((.24, .14, .14), .04, GOLD(), loc=(.75, .55, .22))
+
+def bamboo_shoots():
+    """SHOOTS: three young bamboo shoots, cones of overlapping brown husks with pale green tips."""
+    husk = mat('Husk', (.32, .2, .07), rough=.55, bump=.4, bump_scale=60)
+    for x, h, r in ((-.6, 1.5, .42), (.55, 1.25, .38), (0, 1.9, .5)):
+        base = -1.0
+        for k in range(6):
+            y = base + k * h / 7; rr = r * (1 - k / 7)
+            o = sphere((x, y + h / 7, 0), (rr, h / 6, rr * .8), husk if k % 2 == 0 else mat('Husk2', (.42, .4, .1), rough=.55, bump=.4, bump_scale=60), 24)
+        sphere((x, base + h, 0), (r * .2, h / 9, r * .18), mat('ShootTip', (.6, .8, .25), rough=.35), 16)
+    for x in (-.9, .9): bamboo_leaf((x, -.95, .25), 10 if x < 0 else 170, .35)
+
+def panda_wild():
+    """WILD: the panda's face in a round jade frame ringed with bamboo, WILD on a red and gold plaque."""
+    bpy.ops.mesh.primitive_torus_add(major_radius=1.0, minor_radius=.1, location=(0, 0, -.15)); t = bpy.context.object; bpy.ops.object.shade_smooth(); add(t, BAMBOO())
+    bpy.ops.mesh.primitive_cylinder_add(vertices=64, radius=1.0, depth=.1, location=(0, 0, -.3)); add(bpy.context.object, mat('JadeDisc', (.05, .45, .25), rough=.15, coat=1))
+    for a in range(0, 360, 45): bamboo_leaf((1.05 * math.cos(math.radians(a)), 1.05 * math.sin(math.radians(a)), -.05), a + 90, .25)
+    panda_face((0, .12, .1), .9)
+    rounded_box((1.8, .5, .14), .12, mat('WildRed', (.7, .02, .03), rough=.15, coat=1), loc=(0, -.85, .55))
+    rounded_box((1.9, .6, .1), .12, GOLD(), loc=(0, -.85, .48))
+    text('WILD', .42, .06, .015, mat('WildInk', (1, .85, .3), metallic=.7, rough=.2, emission=(1, .6, .1), strength=.3), loc=(0, -.87, .66))
+
+def treasure_pot():
+    """POT: a round gold pot heaped with gold coins, pearls and a jade ring, FREE SPINS on a red ribbon across it."""
+    pot = lathe([(.0, -1.0), (.55, -.98), (.9, -.7), (1.0, -.3), (.92, .15), (.8, .3), (.88, .38)], SATIN_GOLD(), thickness=.06)
+    pot.rotation_euler = (math.radians(-75), 0, 0)
+    rng = random.Random(5)
+    for _ in range(16):
+        x, y = rng.uniform(-.7, .7), rng.uniform(.2, .75)
+        bpy.ops.mesh.primitive_cylinder_add(vertices=32, radius=.18, depth=.05, location=(x, y, rng.uniform(-.1, .35))); c = bpy.context.object
+        c.rotation_euler = (math.radians(rng.uniform(30, 80)), math.radians(rng.uniform(-30, 30)), 0); bpy.ops.object.shade_smooth(); add(c, SATIN_GOLD())
+    for _ in range(6): sphere((rng.uniform(-.6, .6), rng.uniform(.35, .8), rng.uniform(.1, .4)), (.09, .09, .09), mat('Pearl', (.95, .93, .88), rough=.1, coat=1), 16)
+    bpy.ops.mesh.primitive_torus_add(major_radius=.22, minor_radius=.07, location=(.35, .85, .25)); r = bpy.context.object
+    r.rotation_euler = (math.radians(70), 0, 0); bpy.ops.object.shade_smooth(); add(r, mat('Jade', (.05, .55, .3), rough=.1, coat=1, sss=.2))
+    rounded_box((2.2, .55, .12), .12, mat('Ribbon', (.75, .02, .03), rough=.2, coat=1), loc=(0, -.45, .95))
+    text('FREE SPINS', .3, .05, .012, mat('PotInk', (1, .85, .3), metallic=.6, rough=.2, emission=(1, .6, .1), strength=.3), loc=(0, -.46, 1.05))
+
+def wild_reel():
+    """The free spins' WILD reel: a big panda hugging a bamboo cane among leaves, WILD on a plaque at its foot."""
+    for x in (-.85, .85): bamboo_cane(x, -2.4, 2.4, r=.12, joints=5)
+    bamboo_cane(0, -2.4, 2.4, r=.17, joints=5)
+    for x, y, a in ((-.95, 2.1, 150), (.95, 1.9, 30), (-1.0, .4, 165), (1.0, -.6, 15), (-.95, -1.5, 170), (.95, -1.9, 25)): bamboo_leaf((x, y, .1), a, .55)
+    white, black = PANDA_WHITE(), PANDA_BLACK()
+    sphere((0, -.35, .4), (.95, 1.15, .6), white, 48)
+    for x in (-.62, .62): o = sphere((x, .2, .75), (.24, .62, .24), black, 24); o.rotation_euler = (0, 0, math.radians(-28 if x < 0 else 28))
+    for x in (-.55, .55): sphere((x, -1.35, .65), (.27, .36, .26), black, 24)
+    panda_face((0, 1.05, .65), 1.1)
+    rounded_box((1.7, .55, .14), .12, mat('WildRed', (.7, .02, .03), rough=.15, coat=1), loc=(0, -2.05, .9))
+    rounded_box((1.8, .65, .1), .12, GOLD(), loc=(0, -2.05, .82))
+    text('WILD', .46, .06, .015, mat('WildInk', (1, .85, .3), metallic=.7, rough=.2, emission=(1, .6, .1), strength=.3), loc=(0, -2.07, 1.0))
+
+BAMBOO_PANDA = {'PANDA': sitting_panda, 'CHARM': lucky_charm, 'SHOOTS': bamboo_shoots,
+    'A': lambda: card_rank('A', (.75, .1, .45)), 'K': lambda: card_rank('K', (.8, .35, .05)), 'Q': lambda: card_rank('Q', (.85, .65, .05)),
+    'J': lambda: card_rank('J', (.1, .3, .8)), '10': lambda: card_rank('10', (.8, .08, .05)),
+    'WILD': panda_wild, 'POT': treasure_pot, 'WILD_REEL': wild_reel}
 # Each classic game's FREE SPINS scatter: the star coin with its ribbon (Seven Stars' scatter).
 for builds in (STARS_STRIPES, DIAMOND, INFERNO, TENX): builds['SCATTER'] = video_scatter
-CLASSIC_SETS = {'SS': STARS_STRIPES, 'DW': DIAMOND, 'IJ': INFERNO, 'PZ': PIAZZA, 'TX': TENX, 'CW': CARNIVAL, 'DV': DYNAMITE_VAULT, 'SD': SIMPLE_DOLLAR, 'BH': BLAZING, 'QH': QUICK_HIT, 'WB': WILD_BUFFALO, 'FR': FRUIT_STAND, 'JF': JADE_FORTUNE, 'CC': CITRUS_COAST, 'JT': JUNGLE_TITAN, 'CM': CHEEKY_MONKEY}
+CLASSIC_SETS = {'SS': STARS_STRIPES, 'DW': DIAMOND, 'IJ': INFERNO, 'PZ': PIAZZA, 'TX': TENX, 'CW': CARNIVAL, 'DV': DYNAMITE_VAULT, 'SD': SIMPLE_DOLLAR, 'BH': BLAZING, 'QH': QUICK_HIT, 'WB': WILD_BUFFALO, 'FR': FRUIT_STAND, 'JF': JADE_FORTUNE, 'CC': CITRUS_COAST, 'JT': JUNGLE_TITAN, 'CM': CHEEKY_MONKEY, 'BP': BAMBOO_PANDA}
 
 
 # ---------------------------------------------------------------- the fish tables: bosses and seabeds
@@ -1365,6 +1478,8 @@ TILES = {
         (rocket, (.3, .9, .2), 2.9, (0, 0, 0)), (lux('COIN'), (-2.1, .9, .2), 1.4, (0, 0, 14)), (star, (2.2, 1.6, 0), .9, (0, 0, -12))]),
     'SOLAR_SEVENS': dict(bg=((.7, 1, .5), (.08, .4, .12), (.01, .08, .02)), name='CHEEKY\nMONKEY', font='titan', outline=(.03, .1, .02), sparkle=(1, .95, .6), pieces=[
         (banana_bunch, (-1.85, .95, 0), 1.5, (0, 0, 12)), (monkey_wild, (0, 1.15, .3), 2.3, (0, 0, 0)), (toucan, (1.85, .95, 0), 1.5, (0, 0, -10))]),
+    'BAMBOO_PANDA': dict(bg=((.9, 1, .6), (.15, .5, .12), (.01, .07, .02)), name='BAMBOO\nPANDA', font='titan', outline=(.03, .1, .02), sparkle=(1, .95, .7), pieces=[
+        (bamboo_shoots, (-1.9, .95, 0), 1.45, (0, 0, 10)), (sitting_panda, (0, 1.15, .3), 2.4, (0, 0, 0)), (lucky_charm, (1.9, .95, 0), 1.5, (0, 0, -10))]),
     'CITRUS_COAST': dict(bg=((1, .95, .6), (.05, .6, .7), (.0, .08, .15)), name='CITRUS\nCOAST', font='lucky', pieces=[
         (lemon, (-1.6, 1.05, 0), 1.9, (0, 0, 15)), (orange, (1.6, 1.0, 0), 1.6, (0, 0, 0)), (watermelon, (0, 1.35, .4), 1.8, (0, 0, 0))]),
     'JADE_FORTUNE': dict(bg=JADE, name='JADE\nFORTUNE', font='abril', outline=(.0, .07, .03), pieces=[

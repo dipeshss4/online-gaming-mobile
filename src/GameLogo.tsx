@@ -120,6 +120,7 @@ export function themeOf(game: Game): GameTheme {
   if (layout === 'RISE_5X6') return { background: ['#1a0a3a', '#6a0610', '#2a0204'], frame: '#e8b04a', accent: '#ffd84a', reels: '#1a0420', mood: 'sparkle' };
   if (layout === 'HIT_5X3') return { background: ['#5a1a06', '#2a0a04', '#0e0402'], frame: '#c8783a', accent: '#ffd84a', reels: '#2a2a30', mood: 'embers' };
   if (layout === 'NUMBER_3') return { background: ['#0c4a24', '#052a12', '#020e06'], frame: '#d8b44a', accent: '#ffd84a', reels: '#04120a', mood: 'sparkle' };
+  if (layout === 'PANDA_5X3') return { background: ['#4a8a1a', '#1a4a0a', '#061806'], frame: '#a8e070', accent: '#f0ffb0', reels: '#e8dcb0', mood: 'sparkle' };
   if (layout === 'LINES_5X4') return { background: ['#2a6a1a', '#0e3a0a', '#041404'], frame: '#e8b04a', accent: '#ffd84a', reels: '#16501e', mood: 'sparkle' };
   if (layout === 'SHAPED_6') return { background: ['#3a1a5a', '#1a0a2a', '#08030e'], frame: '#c8a46a', accent: '#ffd84a', reels: '#1e1030', mood: 'sparkle' };
   if (layout === 'LINES_30') return { background: ['#1a6a34', '#0a3a1a', '#031408'], frame: '#f0c84a', accent: '#ffd84a', reels: '#0e3a1e', mood: 'sparkle' };
