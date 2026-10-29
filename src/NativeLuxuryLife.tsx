@@ -18,14 +18,18 @@ import { usePace } from './playControls';
 
 /**
  * Luxury Life in the app: five reels, three rows, fifteen lines, the DOUBLE diamond (reels 2 to 4) that is wild and
- * doubles a line it is part of, and the gold KEY: three or more anywhere pay and start 10 free spins at 2x, where every
- * DOUBLE is collected in the tray under the reels and raises the multiplier for the spins after it (to 29x). The round
+ * doubles a line it is part of, and the gold KEY: three or more anywhere pay and start 10 UPGRADE SPINS at 2x, where
+ * every DOUBLE is collected in the tray under the reels and every third one upgrades the lowest symbol left on the reels
+ * (coins to silver, silver to gold, gold to the watch) for the spins after it. The round
  * comes whole from the server (LuxuryLifeEngine): the base spin's fifteen cells, then FREE:10 and each free spin's;
  * this spins the reels onto each screen in turn, lights its KEYs, and draws each winning line while the meter counts up.
  */
 export const supportsLuxuryLife = (game: Game) => game.engine?.layout === 'LINES_5X3';
 const REELS = 5, ROWS = 3, CELLS = 15, WILD = 'DOUBLE', KEY = 'KEY', TRAY = 30;
-const KEY_PAYS = [2, 15, 100], FREE_START = 2, FREE_MAX = 29;
+const KEY_PAYS = [2, 15, 100], FREE_MULTIPLIER = 2, UPGRADE_EVERY = 3;
+/** The upgrade ladder from the bottom: each upgrade turns the lowest symbol left into the next one up. */
+const LADDER = ['COIN', 'SILVER', 'GOLD', 'WATCH'], LADDER_NAMES = ['COINS', 'SILVER', 'GOLD', 'WATCHES'];
+const levelOf = (collected: number) => Math.min(LADDER.length - 1, Math.floor(collected / UPGRADE_EVERY));
 /** Pays in line bets for two, three, four and five in a row; only the yacht and the jet pay for two. */
 const PAYS: Record<string, number[]> = {
   YACHT: [10, 50, 500, 5000], JET: [5, 30, 200, 1000], LIMO: [0, 20, 100, 500], RING: [0, 15, 75, 200], CASH: [0, 10, 50, 200],
@@ -47,7 +51,7 @@ const IDLE = 'THE BEST THINGS IN LIFE';
 const pause = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
 /** A line's pay in line bets and how many cells it covers, read as the server reads it: a DOUBLE in the run doubles
- * it once, except in the free spins (doubles false), where the multiplier does the work. */
+ * it once, except in the upgrade spins (doubles false), where it is only wild. */
 function linePay(line: string[], doubles: boolean) {
   const target = line[0];
   if (!PAYS[target]) return { pays: 0, count: 0 };
@@ -58,16 +62,15 @@ function linePay(line: string[], doubles: boolean) {
 }
 const keysOn = (screen: string[]) => screen.filter(cell => cell === KEY).length;
 const keyPay = (keys: number) => keys >= 3 ? KEY_PAYS[Math.min(keys, 5) - 3] : 0;
-/** A round's screens: the base spin, then each free spin with the multiplier it is paid at (2x, plus every DOUBLE
- * collected on the spins before it, to 29x). */
-function parseRound(symbols: string[]) {
+/** A round's screens: the base spin, then each free spin with the DOUBLEs collected before it (which set its upgrades). */
+export function parseRound(symbols: string[]) {
   const base = symbols.slice(0, CELLS), token = symbols[CELLS];
   const count = token?.startsWith('FREE:') ? Number(token.slice(5)) : 0;
-  let multiplier = FREE_START;
+  let collected = 0;
   const free = Array.from({ length: count }, (_, s) => {
-    const cells = symbols.slice(CELLS + 1 + s * CELLS, CELLS + 1 + (s + 1) * CELLS), at = multiplier;
-    multiplier = Math.min(FREE_MAX, multiplier + cells.filter(cell => cell === WILD).length);
-    return { cells, multiplier: at };
+    const cells = symbols.slice(CELLS + 1 + s * CELLS, CELLS + 1 + (s + 1) * CELLS), before = collected;
+    collected += cells.filter(cell => cell === WILD).length;
+    return { cells, collected: before };
   });
   return { base, free };
 }
@@ -82,7 +85,7 @@ export function NativeLuxuryLife({ game, token, userId, initialBalance, onClose,
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [reduced, setReduced] = useState(false);
   const [screen, setScreen] = useState<string[]>(() => Array.from({ length: CELLS }, (_, i) => STRIP[(i * 4) % STRIP.length]));
   const [stopped, setStopped] = useState(REELS), [wins, setWins] = useState<LineWin[]>([]), [shown, setShown] = useState<number | null>(null);
-  const [free, setFree] = useState<{ spin: number; of: number; multiplier: number; collected: number } | null>(null), [keysLit, setKeysLit] = useState(false);
+  const [free, setFree] = useState<{ spin: number; of: number; collected: number } | null>(null), [keysLit, setKeysLit] = useState(false);
   const bump = useRef(new Animated.Value(1)).current;
   // Near-miss suspense: the reel the feature now hangs on (and every one after it) spins on, slower and glowing.
   const [teaseFrom, setTeaseFrom] = useState<number | null>(null);
@@ -158,25 +161,24 @@ export function NativeLuxuryLife({ game, token, userId, initialBalance, onClose,
       };
       if (!await playScreen(round.base, 1, true, true)) return;
       if (round.free.length) {
-        sound.play('bigwin'); await show(`${round.free.length} FREE SPINS AT ${FREE_START}X`, 1800);
-        let collected = 0;
+        sound.play('bigwin'); await show(`${round.free.length} UPGRADE SPINS`, 1800);
         for (let spin = 0; spin < round.free.length; spin++) {
           if (!alive.current) return;
-          const { cells, multiplier } = round.free[spin];
-          setFree({ spin: spin + 1, of: round.free.length, multiplier, collected }); setStatus(`FREE SPIN ${spin + 1} / ${round.free.length} · WINS ×${multiplier}`);
-          if (!await playScreen(cells, multiplier, false, false)) return;
-          // Every DOUBLE that landed drops into the tray and the multiplier climbs for the spins after this one.
+          const { cells, collected } = round.free[spin];
+          setFree({ spin: spin + 1, of: round.free.length, collected }); setStatus(`UPGRADE SPIN ${spin + 1} / ${round.free.length} · WINS ×${FREE_MULTIPLIER}`);
+          if (!await playScreen(cells, FREE_MULTIPLIER, false, false)) return;
+          // Every DOUBLE that landed drops into the tray; every third one upgrades the lowest symbol for the spins after this one.
           const landed = cells.filter(cell => cell === WILD).length;
           if (landed) {
-            collected += landed;
-            const next = Math.min(FREE_MAX, multiplier + landed);
-            setFree({ spin: spin + 1, of: round.free.length, multiplier: next, collected }); setStatus(`+${landed} DIAMOND${landed > 1 ? 'S' : ''} · WINS ×${next}`);
+            const now = collected + landed, from = levelOf(collected), to = levelOf(now);
+            setFree({ spin: spin + 1, of: round.free.length, collected: now }); setStatus(`+${landed} DIAMOND${landed > 1 ? 'S' : ''}`);
             bump.setValue(1.8); Animated.spring(bump, { toValue: 1, friction: 4, tension: 120, useNativeDriver: true }).start();
             sound.play('coins'); feel('heavy'); await wait(900);
+            for (let level = from; level < to; level++) { sound.play('bigwin'); await show(`${LADDER_NAMES[level]} BECOME ${LADDER_NAMES[level + 1]}`, 1500); }
           }
           await wait(300);
         }
-        setFree(null); await show('FREE SPINS COMPLETE', 1600);
+        setFree(null); await show('UPGRADE SPINS COMPLETE', 1600);
       } else if (data.multiplier >= 25) { sound.play('bigwin'); await show('MEGA WIN', 2000); }
       else if (data.multiplier >= 3) { sound.play('bigwin'); await show('BIG WIN', 1500); }
       else if (winningLines(round.base, lines).some(line => line.cells.slice(0, line.count).some(cell => round.base[cell] === WILD))) await show('DOUBLED!', 1000);
@@ -206,6 +208,9 @@ export function NativeLuxuryLife({ game, token, userId, initialBalance, onClose,
   const litBy = new Map<number, string>();
   for (const line of drawn) for (const cell of line.cells.slice(0, line.count)) if (!litBy.has(cell)) litBy.set(cell, LINE_COLOURS[line.index % LINE_COLOURS.length]);
   const perLine = (pending ? pending.stake : stake) / lines.length;
+  const level = free ? levelOf(free.collected) : 0;
+  // The spinning strip shows only what can land: no KEY in the upgrade spins, nor a symbol upgraded away.
+  const strip = free ? STRIP.filter(cell => cell !== KEY && !LADDER.slice(0, level).includes(cell)) : STRIP;
   return <GameShell game={game} play={{ ...play, stake: pending ? pending.stake : stake }} balance={wallet} onBack={onClose} backDisabled={busy} status={status}
     notice={error ? <Text accessibilityRole="alert" style={s.error}>{error}</Text>
       : pending && !busy ? `Pending: ${pending.gameCode} · ${cash(pending.stake)}. ${pending.gameCode !== game.code ? 'Open that game to recover the round.' : 'SPIN resends this exact bet, not a new one.'}` : undefined}
@@ -213,14 +218,14 @@ export function NativeLuxuryLife({ game, token, userId, initialBalance, onClose,
     win={cash(meter)}
     spin={{ busy, label: pending ? 'RECOVER' : 'SPIN', accessibilityLabel: pending ? 'Recover bet' : 'Spin', onPress: spin, disabled: busy || !ready || (!!pending && pending.gameCode !== game.code) }}
     overlay={<>
-      {free && <View pointerEvents="none" style={l.freeBadge}><Text style={l.freeText}>FREE SPIN</Text><Text style={l.freeCount}>{free.spin} / {free.of}</Text><Text style={l.freeText}>WINS ×{free.multiplier}</Text></View>}
+      {free && <View pointerEvents="none" style={l.freeBadge}><Text style={l.freeText}>UPGRADE SPIN</Text><Text style={l.freeCount}>{free.spin} / {free.of}</Text><Text style={l.freeText}>WINS ×{FREE_MULTIPLIER}</Text></View>}
       {banner && <Animated.View pointerEvents="none" style={[l.banner, banner === 'MEGA WIN' && l.mega, { transform: [{ scale: slam.interpolate({ inputRange: [0, 1], outputRange: [2.4, 1] }) }], opacity: slam }]}><Text style={[l.bannerText, banner === 'MEGA WIN' && { fontSize: 58 }]}>{banner}</Text></Animated.View>}
       <WinCelebration win={win} /><BigWin win={win} />
     </>}
     info={<>
-      <PayRow label={<View style={l.special}><Image source={ART.KEY} style={{ width: 40, height: 40 }} resizeMode="contain" /><Text style={[s.small, { flexShrink: 1 }]}>Scatter, pays anywhere ×3 / ×4 / ×5. Three or more start 10 free spins at 2x.</Text></View>}
+      <PayRow label={<View style={l.special}><Image source={ART.KEY} style={{ width: 40, height: 40 }} resizeMode="contain" /><Text style={[s.small, { flexShrink: 1 }]}>Scatter, pays anywhere ×3 / ×4 / ×5. Three or more start 10 upgrade spins at 2x.</Text></View>}
         pays={KEY_PAYS.map(x => cash(x * (pending ? pending.stake : stake))).join(' / ')} />
-      <PayRow label={<View style={l.special}><Image source={ART.DOUBLE} style={{ width: 40, height: 40 }} resizeMode="contain" /><Text style={[s.small, { flexShrink: 1 }]}>Wild on reels 2, 3 and 4; a line with one pays double. In free spins each one adds 1 to the multiplier, up to 29x.</Text></View>} pays="×2" />
+      <PayRow label={<View style={l.special}><Image source={ART.DOUBLE} style={{ width: 40, height: 40 }} resizeMode="contain" /><Text style={[s.small, { flexShrink: 1 }]}>Wild on reels 2, 3 and 4; a line with one pays double. In upgrade spins it is wild, and every third one upgrades the lowest symbol: coins to silver, silver to gold, gold to the watch.</Text></View>} pays="×2" />
       {Object.entries(PAYS).map(([name, p]) => { const counts = [5, 4, 3, 2].filter(n => p[n - 2] > 0);
         return <PayRow key={name} label={<View style={l.special}><Image source={ART[name]} style={{ width: 40, height: 40 }} resizeMode="contain" /><Text style={s.small}>{counts.map(n => `×${n}`).join(' / ')}</Text></View>}
           pays={counts.map(n => cash(p[n - 2] * perLine)).join(' / ')} />; })}
@@ -237,7 +242,7 @@ export function NativeLuxuryLife({ game, token, userId, initialBalance, onClose,
         <MarqueeFrame colors={free ? ['#fff6c0', '#e8a81a', '#5a3a04'] : ['#fff0b0', '#c0187a', '#3a0530']} bulb="#ffe8a0" excited={wins.length > 0 || !!free || keysLit} reduced={reduced}>
           <LinearGradient colors={['#3a1048', '#14061c']} style={l.cabinet}>
             <View style={l.reels}>{Array.from({ length: REELS }, (_, reel) => <SpinReel key={reel} index={reel} size={cell} width={cell * 1.08} reduced={reduced}
-              strip={STRIP} spinning={busy && stopped <= reel} tease={busy && teaseFrom !== null && reel >= teaseFrom && stopped <= reel} cells={[0, 1, 2].map(row => screen[row * REELS + reel])} dim={wins.length > 0}
+              strip={strip} spinning={busy && stopped <= reel} tease={busy && teaseFrom !== null && reel >= teaseFrom && stopped <= reel} cells={[0, 1, 2].map(row => screen[row * REELS + reel])} dim={wins.length > 0}
               special={symbol => symbol === KEY || symbol === WILD}
               lit={row => litBy.get(row * REELS + reel) ?? (keysLit && screen[row * REELS + reel] === KEY ? '#ffd84a' : null)}
               render={(symbol, size) => <Image source={ART[symbol] ?? ART.COIN} style={{ width: size * .9, height: size * .9 }} resizeMode="contain" accessibilityLabel={symbol.toLowerCase()} />} />)}
@@ -249,12 +254,20 @@ export function NativeLuxuryLife({ game, token, userId, initialBalance, onClose,
         {numbers(true)}
       </View>
       {/* Under the reels: how the feature works, and in the free spins the DOUBLEs collected and the multiplier they raised. */}
-      <View style={[l.tray, { width: cell * 1.08 * REELS + 40 }, free && l.trayOn]} accessibilityLabel={free ? `${free.collected} diamonds collected, wins times ${free.multiplier}` : undefined}>
+      <View style={[l.tray, { width: cell * 1.08 * REELS + 40 }, free && l.trayOn]} accessibilityLabel={free ? (level < LADDER.length - 1
+          ? `${free.collected % UPGRADE_EVERY} of ${UPGRADE_EVERY} diamonds to the next upgrade, ${level} ${level === 1 ? 'upgrade' : 'upgrades'} made`
+          : `${free.collected} diamonds collected, every upgrade made`) : undefined}>
         {free ? <>
           <Text style={l.trayLabel}>DIAMONDS</Text>
-          <View style={l.gems}>{Array.from({ length: Math.min(free.collected, 27) }, (_, i) => <Image key={i} source={ART.DOUBLE} style={l.gem} resizeMode="contain" />)}</View>
-          <Animated.Text style={[l.multi, { transform: [{ scale: bump }] }]}>×{free.multiplier}</Animated.Text>
-        </> : <Text numberOfLines={1} style={l.trayHint}>3 KEYS: 10 FREE SPINS · EACH DIAMOND +1X</Text>}
+          {/* The diamonds toward the next upgrade, three to a step; full once every upgrade is made. */}
+          <Animated.View style={[l.gems, { transform: [{ scale: bump }] }]}>{Array.from({ length: UPGRADE_EVERY }, (_, i) =>
+            <Image key={i} source={ART.DOUBLE} style={[l.gem, !(level === LADDER.length - 1 || i < free.collected % UPGRADE_EVERY) && l.gemEmpty]} resizeMode="contain" />)}</Animated.View>
+          {/* The ladder: a symbol upgraded away shows as the one it became, ringed in gold. */}
+          <View style={l.ladder}>{LADDER.map((symbol, i) => <React.Fragment key={symbol}>
+            {i > 0 && <Text style={l.ladderArrow}>›</Text>}
+            <Image source={ART[i < level ? LADDER[level] : symbol]} resizeMode="contain" style={[l.rung, i < level && l.rungUp, i === level && l.rungLow]} />
+          </React.Fragment>)}</View>
+        </> : <Text numberOfLines={1} style={l.trayHint}>3 KEYS: 10 UPGRADE SPINS · DIAMONDS UPGRADE</Text>}
       </View></View>;
     }}
   </GameShell>;
@@ -270,9 +283,14 @@ const l = StyleSheet.create({
   trayOn: { justifyContent: 'flex-start', borderWidth: 2, borderColor: '#ff5ab4', backgroundColor: '#2a0838' },
   trayHint: { color: '#e8c45a', fontSize: 12, fontWeight: '900', letterSpacing: 1 },
   trayLabel: { color: '#ff8ad0', fontSize: 12, fontWeight: '900', letterSpacing: 1.5 },
-  gems: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', gap: 1, overflow: 'hidden', height: 24, alignItems: 'center' },
+  gems: { flexDirection: 'row', gap: 2, height: 24, alignItems: 'center' },
   gem: { width: 22, height: 22 },
-  multi: { minWidth: 48, textAlign: 'center', color: '#ffe58a', fontSize: 22, fontWeight: '900', fontStyle: 'italic', textShadowColor: '#ff5ab4', textShadowRadius: 10, textShadowOffset: { width: 0, height: 0 } },
+  gemEmpty: { opacity: .25 },
+  ladder: { flex: 1, flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', gap: 2 },
+  ladderArrow: { color: '#ff8ad0', fontSize: 16, fontWeight: '900' },
+  rung: { width: 26, height: 26, borderRadius: 7, borderWidth: 1.5, borderColor: 'transparent' },
+  rungUp: { borderColor: '#ffd84a', backgroundColor: '#ffd84a22' },
+  rungLow: { borderColor: '#ff8ad0aa', backgroundColor: '#ff5ab422' },
   freeBadge: { position: 'absolute', top: 66, left: 12, maxWidth: 230, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 14, borderWidth: 2, borderColor: '#ffd84a', backgroundColor: '#000000aa', alignItems: 'center' },
   freeText: { color: '#ffe58a', fontWeight: '900', letterSpacing: 2, fontSize: 11, textAlign: 'center' },
   freeCount: { color: '#fff', fontWeight: '900', fontSize: 24, textAlign: 'center' },
