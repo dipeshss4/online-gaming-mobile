@@ -3,6 +3,7 @@
 export const SCENE_ART: Record<string, number> = {
   ASCENT_CRASH: require('../assets/scenes/ASCENT_CRASH.jpg'),
   BAMBOO_PANDA: require('../assets/scenes/BAMBOO_PANDA.jpg'),
+  CRYSTAL_QUARRY: require('../assets/scenes/CRYSTAL_QUARRY.jpg'),
   BLAZING_HIT: require('../assets/scenes/BLAZING_HIT.jpg'),
   BREAK_THE_BANK: require('../assets/scenes/BREAK_THE_BANK.jpg'),
   CARNIVAL_WHEEL: require('../assets/scenes/CARNIVAL_WHEEL.jpg'),
@@ -42,6 +43,7 @@ export const SCENE_ART: Record<string, number> = {
 export const LOGO_ART: Record<string, { source: number; ratio: number }> = {
   ASCENT_CRASH: { source: require('../assets/logos/ASCENT_CRASH.png'), ratio: 7.826 },
   BAMBOO_PANDA: { source: require('../assets/logos/BAMBOO_PANDA.png'), ratio: 8.485 },
+  CRYSTAL_QUARRY: { source: require('../assets/logos/CRYSTAL_QUARRY.png'), ratio: 7.5 },
   BLAZING_HIT: { source: require('../assets/logos/BLAZING_HIT.png'), ratio: 6.486 },
   BREAK_THE_BANK: { source: require('../assets/logos/BREAK_THE_BANK.png'), ratio: 8.889 },
   CARNIVAL_WHEEL: { source: require('../assets/logos/CARNIVAL_WHEEL.png'), ratio: 10.286 },

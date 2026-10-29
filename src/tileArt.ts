@@ -3,6 +3,7 @@
 export const TILE_ART: Record<string, number> = {
   ASCENT_CRASH: require('../assets/tiles/ASCENT_CRASH.jpg'),
   BAMBOO_PANDA: require('../assets/tiles/BAMBOO_PANDA.jpg'),
+  CRYSTAL_QUARRY: require('../assets/tiles/CRYSTAL_QUARRY.jpg'),
   BLAZING_HIT: require('../assets/tiles/BLAZING_HIT.jpg'),
   BREAK_THE_BANK: require('../assets/tiles/BREAK_THE_BANK.jpg'),
   CARNIVAL_WHEEL: require('../assets/tiles/CARNIVAL_WHEEL.jpg'),
