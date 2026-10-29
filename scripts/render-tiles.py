@@ -36,10 +36,32 @@ def stage(width=W, height=H, px=PX):
     # Looking down at the tile from in front and a little below, so the pieces and the letters show their depth.
     cam.location = (0, -1.5, width * 50 / 36); cam.rotation_euler = (math.atan(1.5 / (width * 50 / 36)), 0, 0)
     # Bloom on whatever glows (the fire, the rays' hot centre, the sparkles), as a casino sign does.
-    scene.use_nodes = True
-    nt = scene.node_tree; layers = nt.nodes['Render Layers']; out = nt.nodes['Composite']
-    glare = nt.nodes.new('CompositorNodeGlare'); glare.glare_type = 'FOG_GLOW'; glare.quality = 'HIGH'; glare.threshold = 1.15; glare.size = 8; glare.mix = -.55
-    nt.links.new(layers.outputs['Image'], glare.inputs['Image']); nt.links.new(glare.outputs['Image'], out.inputs['Image'])
+    bloom(.45)
+
+
+def bloom(strength):
+    """A fog glow over the render, adding the glare at {strength} (0 none, 1 full). Blender 4 kept the compositor in
+    scene.node_tree with the glare's settings as properties (its mix of -1..1 is strength - 1); Blender 5 keeps it in a
+    compositing node group with the settings as inputs. Called again, it changes the strength of the existing glow."""
+    scene = bpy.context.scene
+    if hasattr(scene, 'node_tree'):
+        scene.use_nodes = True; nt = scene.node_tree
+        glare = nt.nodes.get('Glare')
+        if glare is None:
+            glare = nt.nodes.new('CompositorNodeGlare'); glare.glare_type = 'FOG_GLOW'; glare.quality = 'HIGH'; glare.threshold = 1.15; glare.size = 8
+            nt.links.new(nt.nodes['Render Layers'].outputs['Image'], glare.inputs['Image']); nt.links.new(glare.outputs['Image'], nt.nodes['Composite'].inputs['Image'])
+        glare.mix = strength - 1
+        return
+    nt = scene.compositing_node_group
+    if nt is None:
+        nt = bpy.data.node_groups.new('Bloom', 'CompositorNodeTree'); scene.compositing_node_group = nt
+        nt.interface.new_socket('Image', in_out='OUTPUT', socket_type='NodeSocketColor')
+        layers = nt.nodes.new('CompositorNodeRLayers'); out = nt.nodes.new('NodeGroupOutput')
+        glare = nt.nodes.new('CompositorNodeGlare'); glare.name = 'Glare'
+        glare.inputs['Type'].default_value = 'Fog Glow'; glare.inputs['Quality'].default_value = 'High'
+        glare.inputs['Threshold'].default_value = 1.15; glare.inputs['Size'].default_value = .5
+        nt.links.new(layers.outputs['Image'], glare.inputs['Image']); nt.links.new(glare.outputs['Image'], out.inputs[0])
+    nt.nodes['Glare'].inputs['Strength'].default_value = strength
 
 
 def backdrop(hot, mid, edge, rays=18, ray_strength=.22, centre=(0, .7), reach=5.2):
@@ -1330,9 +1352,122 @@ BAMBOO_PANDA = {'PANDA': sitting_panda, 'CHARM': lucky_charm, 'SHOOTS': bamboo_s
     'A': lambda: card_rank('A', (.75, .1, .45)), 'K': lambda: card_rank('K', (.8, .35, .05)), 'Q': lambda: card_rank('Q', (.85, .65, .05)),
     'J': lambda: card_rank('J', (.1, .3, .8)), '10': lambda: card_rank('10', (.8, .08, .05)),
     'WILD': panda_wild, 'POT': treasure_pot, 'WILD_REEL': wild_reel}
+
+# ---------------------------------------------------------------- Crystal Quarry: cut gems, a nugget and the mine cart
+def gem_mat(name, colour, ior=1.9, glow=.18):
+    """Coloured glass with a hard polish: light passes through and bends, the facets flash, and a faint inner glow keeps
+    the stone's colour rich where it would otherwise see only the dark studio behind it."""
+    m = mat(name, colour, rough=.02, coat=.3, emission=colour, strength=glow)
+    p = m.node_tree.nodes['Principled BSDF']
+    p.inputs['Transmission Weight'].default_value = 1; p.inputs['IOR'].default_value = ior
+    return m
+
+def cut_gem(outline, material, table=.56, crown=.32, pavilion=.78, girdle=.04, rot=(-26, 0, 0)):
+    """A faceted stone from its outline (XY, about a unit across): a flat table, crown facets up to it, a thin girdle and
+    pavilion facets down to the culet. Shaded flat so each facet catches the light on its own; tipped towards the
+    camera so the crown and the table both show."""
+    bm = bmesh.new()
+    top = [bm.verts.new((x, y, girdle)) for x, y in outline]
+    bottom = [bm.verts.new((x, y, -girdle)) for x, y in outline]
+    tab = [bm.verts.new((x * table, y * table, girdle + crown)) for x, y in outline]
+    culet = bm.verts.new((0, 0, -pavilion))
+    n = len(outline)
+    bm.faces.new(tab)
+    for i in range(n):
+        j = (i + 1) % n
+        bm.faces.new((top[i], top[j], tab[j], tab[i]))
+        bm.faces.new((bottom[j], bottom[i], top[i], top[j]))
+        bm.faces.new((bottom[i], bottom[j], culet))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    me = bpy.data.meshes.new('Gem'); bm.to_mesh(me); bm.free()
+    o = bpy.data.objects.new('Gem', me); bpy.context.scene.collection.objects.link(o)
+    o.rotation_euler = tuple(math.radians(a) for a in rot)
+    return add(o, material)
+
+def ring_outline(sides, rx=1., ry=1., turn=0.):
+    return [(rx * math.cos(turn + i * 2 * math.pi / sides), ry * math.sin(turn + i * 2 * math.pi / sides)) for i in range(sides)]
+
+def round_brilliant(colour, ior=2.2, squash=1.):
+    cut_gem(ring_outline(16, 1, squash), gem_mat('Brilliant', colour, ior))
+
+def step_cut(colour):
+    """EMERALD: a long octagon, stepped (two crown tiers) to a wide flat table."""
+    w, h, c = .74, 1.0, .26
+    outline = [(-w + c, h), (w - c, h), (w, h - c), (w, -h + c), (w - c, -h), (-w + c, -h), (-w, -h + c), (-w, h - c)]
+    m = gem_mat('Emerald', colour, 1.58, .22)
+    cut_gem(outline, m, table=.82, crown=.12, pavilion=.5)
+    cut_gem([(x * .82, y * .82) for x, y in outline], m, table=.7, crown=.2, pavilion=.01, girdle=.0).location.z += .1
+
+def heart_cut(colour):
+    """RUBY: a heart, from the heart curve."""
+    outline = []
+    for i in range(28):
+        t = i / 28 * 2 * math.pi
+        outline.append((.062 * 16 * math.sin(t) ** 3, .062 * (13 * math.cos(t) - 5 * math.cos(2 * t) - 2 * math.cos(3 * t) - math.cos(4 * t)) + .12))
+    cut_gem(outline, gem_mat('Ruby', colour, 1.77, .22))
+
+def trillion(colour):
+    """TOPAZ: a triangle with softly curved sides."""
+    outline = []
+    for i in range(3):
+        a0, a1 = math.radians(90 + i * 120), math.radians(90 + (i + 1) * 120)
+        for k in range(6):
+            f = k / 6; a = a0 + (a1 - a0) * f
+            r = 1.05 * (1 - .32 * math.sin(f * math.pi))     # the sides bow in between the points, then out again
+            outline.append((r * math.cos(a), r * math.sin(a) - .08))
+    cut_gem(outline, gem_mat('Topaz', colour, 1.62, .24), table=.5)
+
+def amethyst_cluster():
+    """AMETHYST: three hexagonal crystal points rising from a dark rock, fanned out."""
+    m = gem_mat('Amethyst', (.55, .15, .9), 1.55, .3)
+    sphere((0, -.75, -.1), (.85, .3, .35), mat('Rock', (.08, .05, .1), rough=.8, bump=.4, bump_scale=8), 24)
+    for x, height, lean, r in ((-.42, 1.15, 18, .26), (.0, 1.6, 0, .32), (.42, 1.25, -16, .27)):
+        bm = bmesh.new()
+        base = [bm.verts.new((r * math.cos(i * math.pi / 3), r * math.sin(i * math.pi / 3), 0)) for i in range(6)]
+        upper = [bm.verts.new((r * math.cos(i * math.pi / 3), r * math.sin(i * math.pi / 3), height * .72)) for i in range(6)]
+        tip = bm.verts.new((0, 0, height))
+        bm.faces.new(list(reversed(base)))
+        for i in range(6):
+            j = (i + 1) % 6; bm.faces.new((base[i], base[j], upper[j], upper[i])); bm.faces.new((upper[i], upper[j], tip))
+        me = bpy.data.meshes.new('Point'); bm.to_mesh(me); bm.free()
+        o = bpy.data.objects.new('Point', me); bpy.context.scene.collection.objects.link(o)
+        o.rotation_euler = (math.radians(-90), math.radians(lean), 0); o.location = (x, -.75, 0)
+        add(o, m)
+
+def gold_nugget():
+    """GOLD: a lumpy nugget of polished gold, pitted and bright on its bumps."""
+    bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=5, radius=1)
+    o = bpy.context.object; o.scale = (1.1, .85, .7)
+    tex = bpy.data.textures.new('Lumps', 'CLOUDS'); tex.noise_scale = .55; tex.noise_depth = 3
+    d = o.modifiers.new('Lumps', 'DISPLACE'); d.texture = tex; d.strength = .45; d.mid_level = .5
+    bpy.ops.object.shade_smooth()
+    add(o, mat('Nugget', (1, .72, .22), metallic=1, rough=.22, bump=.25, bump_scale=18))
+    o.rotation_euler = (math.radians(-30), math.radians(10), math.radians(15))
+
+def mine_cart():
+    """MINE CART: a wooden tub on iron wheels, banded and riveted, heaped with cut stones."""
+    wood = mat('CartWood', (.32, .14, .05), rough=.6, bump=.3, bump_scale=30)
+    iron = mat('CartIron', (.35, .36, .4), metallic=1, rough=.35)
+    for k, y in enumerate((-.35, -.05, .25)):
+        rounded_box((2.1 - k * -.08, .3, 1.0), .04, wood, loc=(0, y, 0))
+    for y in (-.45, .38): rounded_box((2.24, .09, 1.06), .03, iron, loc=(0, y, .02))
+    for x in (-1.02, 1.02): rounded_box((.1, 1.0, 1.06), .03, iron, loc=(x, -.05, .02))
+    for x in (-.65, .65):
+        bpy.ops.mesh.primitive_cylinder_add(vertices=48, radius=.3, depth=.18, location=(x, -.62, .56))
+        bpy.ops.object.shade_smooth(); add(bpy.context.object, iron)
+        bpy.ops.mesh.primitive_cylinder_add(vertices=24, radius=.11, depth=.2, location=(x, -.62, .62))
+        add(bpy.context.object, GOLD())
+    for x, y, colour, k in ((-.6, .45, (.9, .05, .1), .34), (.05, .55, (.2, .45, 1), .38), (.62, .44, (.1, .8, .35), .32), (-.22, .72, (1, .95, .9), .3), (.38, .74, (1, .55, .05), .26)):
+        before = set(bpy.context.scene.objects)
+        round_brilliant(colour)
+        for o in set(bpy.context.scene.objects) - before: o.scale = (k, k, k); o.location = (x, y, .05); o.rotation_euler = (math.radians(-60), 0, math.radians(x * 30))
+
+CRYSTAL_QUARRY = {'DIAMOND': lambda: round_brilliant((.92, .96, 1), 2.42), 'SAPPHIRE': lambda: round_brilliant((.08, .22, .95), 1.77, .82),
+    'EMERALD': lambda: step_cut((.05, .75, .3)), 'RUBY': lambda: heart_cut((.9, .02, .12)), 'TOPAZ': lambda: trillion((1, .45, .03)),
+    'AMETHYST': amethyst_cluster, 'GOLD': gold_nugget, 'CART': mine_cart}
 # Each classic game's FREE SPINS scatter: the star coin with its ribbon (Seven Stars' scatter).
 for builds in (STARS_STRIPES, DIAMOND, INFERNO, TENX): builds['SCATTER'] = video_scatter
-CLASSIC_SETS = {'SS': STARS_STRIPES, 'DW': DIAMOND, 'IJ': INFERNO, 'PZ': PIAZZA, 'TX': TENX, 'CW': CARNIVAL, 'DV': DYNAMITE_VAULT, 'SD': SIMPLE_DOLLAR, 'BH': BLAZING, 'QH': QUICK_HIT, 'WB': WILD_BUFFALO, 'FR': FRUIT_STAND, 'JF': JADE_FORTUNE, 'CC': CITRUS_COAST, 'JT': JUNGLE_TITAN, 'CM': CHEEKY_MONKEY, 'BP': BAMBOO_PANDA}
+CLASSIC_SETS = {'SS': STARS_STRIPES, 'DW': DIAMOND, 'IJ': INFERNO, 'PZ': PIAZZA, 'TX': TENX, 'CW': CARNIVAL, 'DV': DYNAMITE_VAULT, 'SD': SIMPLE_DOLLAR, 'BH': BLAZING, 'QH': QUICK_HIT, 'WB': WILD_BUFFALO, 'FR': FRUIT_STAND, 'JF': JADE_FORTUNE, 'CC': CITRUS_COAST, 'JT': JUNGLE_TITAN, 'CM': CHEEKY_MONKEY, 'BP': BAMBOO_PANDA, 'CQ': CRYSTAL_QUARRY}
 
 
 # ---------------------------------------------------------------- the fish tables: bosses and seabeds
@@ -1480,6 +1615,9 @@ TILES = {
         (banana_bunch, (-1.85, .95, 0), 1.5, (0, 0, 12)), (monkey_wild, (0, 1.15, .3), 2.3, (0, 0, 0)), (toucan, (1.85, .95, 0), 1.5, (0, 0, -10))]),
     'BAMBOO_PANDA': dict(bg=((.9, 1, .6), (.15, .5, .12), (.01, .07, .02)), name='BAMBOO\nPANDA', font='titan', outline=(.03, .1, .02), sparkle=(1, .95, .7), pieces=[
         (bamboo_shoots, (-1.9, .95, 0), 1.45, (0, 0, 10)), (sitting_panda, (0, 1.15, .3), 2.4, (0, 0, 0)), (lucky_charm, (1.9, .95, 0), 1.5, (0, 0, -10))]),
+    'CRYSTAL_QUARRY': dict(bg=((.95, .75, 1), (.3, .08, .5), (.03, .0, .07)), name='CRYSTAL\nQUARRY', font='titan', outline=(.08, .0, .12), sparkle=(.9, .85, 1), pieces=[
+        (amethyst_cluster, (-1.9, .95, 0), 1.6, (0, 0, 8)), (mine_cart, (0, 1.1, .3), 2.5, (0, 0, 0)), (CRYSTAL_QUARRY['DIAMOND'], (1.9, 1.05, 0), 1.4, (0, 0, -10)),
+        (CRYSTAL_QUARRY['RUBY'], (-1.0, 2.0, -.2), .9, (0, 0, 12)), (CRYSTAL_QUARRY['EMERALD'], (1.05, 2.05, -.2), .8, (0, 0, -14))]),
     'CITRUS_COAST': dict(bg=((1, .95, .6), (.05, .6, .7), (.0, .08, .15)), name='CITRUS\nCOAST', font='lucky', pieces=[
         (lemon, (-1.6, 1.05, 0), 1.9, (0, 0, 15)), (orange, (1.6, 1.0, 0), 1.6, (0, 0, 0)), (watermelon, (0, 1.35, .4), 1.8, (0, 0, 0))]),
     'JADE_FORTUNE': dict(bg=JADE, name='JADE\nFORTUNE', font='abril', outline=(.0, .07, .03), pieces=[
@@ -1643,7 +1781,7 @@ def scene_logo(code, spec):
     w, h = 12.0, 4.2
     stage(w, h, 1200)
     scene = bpy.context.scene; scene.render.film_transparent = True
-    scene.node_tree.nodes['Glare'].mix = -.75
+    bloom(.25)
     name = spec['name'].replace('\n', ' ') if len(spec['name']) <= 18 else spec['name']
     top = 1.9
     if 'kicker' in spec and not spec.get('kicker_below'):

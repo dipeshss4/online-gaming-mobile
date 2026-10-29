@@ -43,7 +43,7 @@ export const SCENE_ART: Record<string, number> = {
 export const LOGO_ART: Record<string, { source: number; ratio: number }> = {
   ASCENT_CRASH: { source: require('../assets/logos/ASCENT_CRASH.png'), ratio: 7.826 },
   BAMBOO_PANDA: { source: require('../assets/logos/BAMBOO_PANDA.png'), ratio: 8.485 },
-  CRYSTAL_QUARRY: { source: require('../assets/logos/CRYSTAL_QUARRY.png'), ratio: 7.5 },
+  CRYSTAL_QUARRY: { source: require('../assets/logos/CRYSTAL_QUARRY.png'), ratio: 8.276 },
   BLAZING_HIT: { source: require('../assets/logos/BLAZING_HIT.png'), ratio: 6.486 },
   BREAK_THE_BANK: { source: require('../assets/logos/BREAK_THE_BANK.png'), ratio: 8.889 },
   CARNIVAL_WHEEL: { source: require('../assets/logos/CARNIVAL_WHEEL.png'), ratio: 10.286 },
