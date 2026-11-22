@@ -35,6 +35,8 @@ export const GAME_SOUNDS: Record<string, GameSoundSet> = {
   SOLAR_SEVENS: { music: require('../assets/sounds/games/SOLAR_SEVENS-music.m4a'), open: require('../assets/sounds/games/SOLAR_SEVENS-open.m4a'), win: require('../assets/sounds/games/SOLAR_SEVENS-win.m4a') },
   CITRUS_COAST: { music: require('../assets/sounds/games/CITRUS_COAST-music.m4a'), open: require('../assets/sounds/games/CITRUS_COAST-open.m4a'), win: require('../assets/sounds/games/CITRUS_COAST-win.m4a') },
   JADE_FORTUNE: { music: require('../assets/sounds/games/JADE_FORTUNE-music.m4a'), open: require('../assets/sounds/games/JADE_FORTUNE-open.m4a'), win: require('../assets/sounds/games/JADE_FORTUNE-win.m4a') },
+  BAMBOO_PANDA: { music: require('../assets/sounds/games/BAMBOO_PANDA-music.m4a'), open: require('../assets/sounds/games/BAMBOO_PANDA-open.m4a'), win: require('../assets/sounds/games/BAMBOO_PANDA-win.m4a') },
+  CRYSTAL_QUARRY: { music: require('../assets/sounds/games/CRYSTAL_QUARRY-music.m4a'), open: require('../assets/sounds/games/CRYSTAL_QUARRY-open.m4a'), win: require('../assets/sounds/games/CRYSTAL_QUARRY-win.m4a') },
   MIDNIGHT_BARS: { music: require('../assets/sounds/games/MIDNIGHT_BARS-music.m4a'), open: require('../assets/sounds/games/MIDNIGHT_BARS-open.m4a'), win: require('../assets/sounds/games/MIDNIGHT_BARS-win.m4a') },
 };
 /** What each game sounds like, for the admin and the docs. */
@@ -72,5 +74,7 @@ export const GAME_STYLES: Record<string, string> = {
   "SOLAR_SEVENS": "sunshine disco",
   "CITRUS_COAST": "island ska",
   "JADE_FORTUNE": "jade garden koto",
+  "BAMBOO_PANDA": "bamboo grove bounce",
+  "CRYSTAL_QUARRY": "crystal cavern mallets",
   "MIDNIGHT_BARS": "midnight blues"
 };
