@@ -395,6 +395,12 @@ const GAMES = {
     drums: { kick: 'x.......x.......', rim: '....x.......x...', triangle: '..x.......x.....', shaker: '.x.x.x.x.x.x.x.x' },
     extra: (o, at, len) => { sparkle(o, at, len, .2, 3000); for (let i = 0; i < len / 2; i++) DRUMS.woodblock(o, at + i * 2 + 1.75, .5) },
     hit: (o, a) => { DRUMS.boom(o, a, 1); sparkle(o, a, 1, 1.6, 3200); INSTRUMENTS.bell(o, a, midi(78), .6, 1); INSTRUMENTS.bell(o, a + .08, midi(85), .6, .8); INSTRUMENTS.glock(o, a + .16, midi(90), .5, .8) } },
+  VELVET_21: { style: 'velvet jazz club', bpm: 88, swing: .24, key: 67, chords: [[-3, 0, 3, 7], [2, 5, 9, 12], [-5, -1, 2, 5], [0, 4, 7, 11]],
+    melody: ['0:9:3 3:12:1 4:16:4 8:15:2 10:12:2 12:9:4', '0:14:4 4:17:2 6:14:2 8:11:8', '0:7:2 2:11:2 4:14:4 8:17:3 11:14:1 12:11:4', '0:12:4 4:16:4 8:19:6 14:16:2'],
+    lead: 'marimba', comp: 'organ', compPattern: 'x.....x...x.....', bass: 'upright', bassPattern: 'r---3---f---6---', wet: .3, leadOctave: 12,
+    drums: { brush: 'x.x.x.x.x.x.x.x.', ride: 'x..x..x.x..x..x.', rim: '....x.......x...' },
+    // The hit: a riffle of cards, then two chips clinking down on the felt.
+    hit: (o, a) => { for (let i = 0; i < 14; i++) noiseHit(o, a - .35 + i * .022, .5, { decay: .012, cut: 7000, high: 2000 }); INSTRUMENTS.glock(o, a, 2350, .08, .8); INSTRUMENTS.glock(o, a + .09, 2790, .08, .7); INSTRUMENTS.marimba(o, a + .12, midi(79), .5, .9) } },
   MIDNIGHT_BARS: { style: 'midnight blues', bpm: 72, swing: .22, key: 70, chords: [[0, 4, 7, 10], [5, 9, 12, 15], [0, 4, 7, 10], [7, 10, 14, 17]],
     melody: ['0:7:3 3:10:1 4:12:4 8:15:2 10:12:2 12:10:4', '0:9:4 4:12:2 6:15:2 8:17:8', '0:15:3 3:12:1 4:10:4 8:7:4 12:3:4', '0:5:4 4:7:4 8:0:8'],
     lead: 'brass', comp: 'epiano', compPattern: 'x.....x.........', bass: 'upright', bassPattern: 'r---3---f---6---', wet: .35, leadOctave: -12,

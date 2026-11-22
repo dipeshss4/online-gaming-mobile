@@ -3,11 +3,11 @@
 export const SCENE_ART: Record<string, number> = {
   ASCENT_CRASH: require('../assets/scenes/ASCENT_CRASH.jpg'),
   BAMBOO_PANDA: require('../assets/scenes/BAMBOO_PANDA.jpg'),
-  CRYSTAL_QUARRY: require('../assets/scenes/CRYSTAL_QUARRY.jpg'),
   BLAZING_HIT: require('../assets/scenes/BLAZING_HIT.jpg'),
   BREAK_THE_BANK: require('../assets/scenes/BREAK_THE_BANK.jpg'),
   CARNIVAL_WHEEL: require('../assets/scenes/CARNIVAL_WHEEL.jpg'),
   CITRUS_COAST: require('../assets/scenes/CITRUS_COAST.jpg'),
+  CRYSTAL_QUARRY: require('../assets/scenes/CRYSTAL_QUARRY.jpg'),
   DIAMOND_WILDS: require('../assets/scenes/DIAMOND_WILDS.jpg'),
   DRAGON_TIDE: require('../assets/scenes/DRAGON_TIDE.jpg'),
   DYNAMITE_VAULT: require('../assets/scenes/DYNAMITE_VAULT.jpg'),
@@ -37,17 +37,18 @@ export const SCENE_ART: Record<string, number> = {
   TEN_X_TRIPLE: require('../assets/scenes/TEN_X_TRIPLE.jpg'),
   TRIPLE_MATCH_SCRATCH: require('../assets/scenes/TRIPLE_MATCH_SCRATCH.jpg'),
   VEGAS_JACKPOT_DEVIL_HEART: require('../assets/scenes/VEGAS_JACKPOT_DEVIL_HEART.jpg'),
+  VELVET_21: require('../assets/scenes/VELVET_21.jpg'),
   WILD_BUFFALO: require('../assets/scenes/WILD_BUFFALO.jpg'),
 };
 /** Each game's 3D logo (a clear background), with its width over height. */
 export const LOGO_ART: Record<string, { source: number; ratio: number }> = {
   ASCENT_CRASH: { source: require('../assets/logos/ASCENT_CRASH.png'), ratio: 7.826 },
   BAMBOO_PANDA: { source: require('../assets/logos/BAMBOO_PANDA.png'), ratio: 8.485 },
-  CRYSTAL_QUARRY: { source: require('../assets/logos/CRYSTAL_QUARRY.png'), ratio: 8.276 },
   BLAZING_HIT: { source: require('../assets/logos/BLAZING_HIT.png'), ratio: 6.486 },
   BREAK_THE_BANK: { source: require('../assets/logos/BREAK_THE_BANK.png'), ratio: 8.889 },
   CARNIVAL_WHEEL: { source: require('../assets/logos/CARNIVAL_WHEEL.png'), ratio: 10.286 },
   CITRUS_COAST: { source: require('../assets/logos/CITRUS_COAST.png'), ratio: 5.18 },
+  CRYSTAL_QUARRY: { source: require('../assets/logos/CRYSTAL_QUARRY.png'), ratio: 8.276 },
   DIAMOND_WILDS: { source: require('../assets/logos/DIAMOND_WILDS.png'), ratio: 8.09 },
   DRAGON_TIDE: { source: require('../assets/logos/DRAGON_TIDE.png'), ratio: 7.059 },
   DYNAMITE_VAULT: { source: require('../assets/logos/DYNAMITE_VAULT.png'), ratio: 9.114 },
@@ -77,5 +78,6 @@ export const LOGO_ART: Record<string, { source: number; ratio: number }> = {
   TEN_X_TRIPLE: { source: require('../assets/logos/TEN_X_TRIPLE.png'), ratio: 5.806 },
   TRIPLE_MATCH_SCRATCH: { source: require('../assets/logos/TRIPLE_MATCH_SCRATCH.png'), ratio: 7.579 },
   VEGAS_JACKPOT_DEVIL_HEART: { source: require('../assets/logos/VEGAS_JACKPOT_DEVIL_HEART.png'), ratio: 3.731 },
+  VELVET_21: { source: require('../assets/logos/VELVET_21.png'), ratio: 5.414 },
   WILD_BUFFALO: { source: require('../assets/logos/WILD_BUFFALO.png'), ratio: 7.66 },
 };

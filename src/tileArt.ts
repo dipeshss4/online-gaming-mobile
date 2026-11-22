@@ -3,11 +3,11 @@
 export const TILE_ART: Record<string, number> = {
   ASCENT_CRASH: require('../assets/tiles/ASCENT_CRASH.jpg'),
   BAMBOO_PANDA: require('../assets/tiles/BAMBOO_PANDA.jpg'),
-  CRYSTAL_QUARRY: require('../assets/tiles/CRYSTAL_QUARRY.jpg'),
   BLAZING_HIT: require('../assets/tiles/BLAZING_HIT.jpg'),
   BREAK_THE_BANK: require('../assets/tiles/BREAK_THE_BANK.jpg'),
   CARNIVAL_WHEEL: require('../assets/tiles/CARNIVAL_WHEEL.jpg'),
   CITRUS_COAST: require('../assets/tiles/CITRUS_COAST.jpg'),
+  CRYSTAL_QUARRY: require('../assets/tiles/CRYSTAL_QUARRY.jpg'),
   DIAMOND_WILDS: require('../assets/tiles/DIAMOND_WILDS.jpg'),
   DRAGON_TIDE: require('../assets/tiles/DRAGON_TIDE.jpg'),
   DYNAMITE_VAULT: require('../assets/tiles/DYNAMITE_VAULT.jpg'),
@@ -37,5 +37,6 @@ export const TILE_ART: Record<string, number> = {
   TEN_X_TRIPLE: require('../assets/tiles/TEN_X_TRIPLE.jpg'),
   TRIPLE_MATCH_SCRATCH: require('../assets/tiles/TRIPLE_MATCH_SCRATCH.jpg'),
   VEGAS_JACKPOT_DEVIL_HEART: require('../assets/tiles/VEGAS_JACKPOT_DEVIL_HEART.jpg'),
+  VELVET_21: require('../assets/tiles/VELVET_21.jpg'),
   WILD_BUFFALO: require('../assets/tiles/WILD_BUFFALO.jpg'),
 };

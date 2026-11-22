@@ -74,6 +74,7 @@ function colorsOf(game: Game, index: number): [string, string, string] {
   if (game.engine?.layout === 'FISH') return ['#1fb6e8', '#0b4f8a', '#041630'];
   if (game.engineType === 'CRASH') return ['#3c7bff', '#1b2f8a', '#0a1030'];
   if (game.engine?.layout === 'ROULETTE') return ['#1fae6a', '#0b5a3a', '#06180f'];
+  if (game.engine?.layout === 'BLACKJACK') return ['#2f9a63', '#0e5a34', '#04180c'];
   if (game.engine?.layout === 'GRID_3X3') return ['#ff8a1a', '#a4220a', '#1a0602'];
   if (game.theme === 'FRUIT' || game.theme === 'CITRUS') return ['#12c98c', '#0b7a66', '#062a3a'];
   return index % 2 ? ['#b04dff', '#5a1aa8', '#1c0b4d'] : ['#ff3c7a', '#a8105a', '#3a0730'];

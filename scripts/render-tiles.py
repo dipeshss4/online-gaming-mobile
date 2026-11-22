@@ -1618,6 +1618,8 @@ TILES = {
     'CRYSTAL_QUARRY': dict(bg=((.95, .75, 1), (.3, .08, .5), (.03, .0, .07)), name='CRYSTAL\nQUARRY', font='titan', outline=(.08, .0, .12), sparkle=(.9, .85, 1), pieces=[
         (amethyst_cluster, (-1.9, .95, 0), 1.6, (0, 0, 8)), (mine_cart, (0, 1.1, .3), 2.5, (0, 0, 0)), (CRYSTAL_QUARRY['DIAMOND'], (1.9, 1.05, 0), 1.4, (0, 0, -10)),
         (CRYSTAL_QUARRY['RUBY'], (-1.0, 2.0, -.2), .9, (0, 0, 12)), (CRYSTAL_QUARRY['EMERALD'], (1.05, 2.05, -.2), .8, (0, 0, -14))]),
+    'VELVET_21': dict(bg=((.8, 1, .75), (.04, .42, .2), (.0, .06, .03)), name='VELVET\n21', logo='VELVET   21', font='abril', outline=(.0, .07, .03), sparkle=(1, .9, .6), pieces=[
+        (chips, (-1.95, .9, 0), 1.6, (0, 0, 10)), (cards, (0, 1.2, .3), 2.6, (0, 0, 0)), (dice, (1.95, .95, 0), 1.4, (0, 0, -12))]),
     'CITRUS_COAST': dict(bg=((1, .95, .6), (.05, .6, .7), (.0, .08, .15)), name='CITRUS\nCOAST', font='lucky', pieces=[
         (lemon, (-1.6, 1.05, 0), 1.9, (0, 0, 15)), (orange, (1.6, 1.0, 0), 1.6, (0, 0, 0)), (watermelon, (0, 1.35, .4), 1.8, (0, 0, 0))]),
     'JADE_FORTUNE': dict(bg=JADE, name='JADE\nFORTUNE', font='abril', outline=(.0, .07, .03), pieces=[
@@ -1782,7 +1784,8 @@ def scene_logo(code, spec):
     stage(w, h, 1200)
     scene = bpy.context.scene; scene.render.film_transparent = True
     bloom(.25)
-    name = spec['name'].replace('\n', ' ') if len(spec['name']) <= 18 else spec['name']
+    # A logo can name itself (logo=...) where a font's narrow space runs the words together.
+    name = spec.get('logo') or (spec['name'].replace('\n', ' ') if len(spec['name']) <= 18 else spec['name'])
     top = 1.9
     if 'kicker' in spec and not spec.get('kicker_below'):
         _, bottom = kicker(spec['kicker'], top, max_w=w * .5); top = bottom - .08
