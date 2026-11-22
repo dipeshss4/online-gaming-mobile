@@ -407,6 +407,12 @@ const GAMES = {
     drums: { kick: 'x...x...x...x...', clap: '....x.......x...', hat: '..x...x...x...x.', triangle: 'x.......x.......' },
     // The hit: a coin spun on the table, then a bright run up the ladder.
     hit: (o, a) => { for (let i = 0; i < 10; i++) DRUMS.triangle(o, a - .45 + i * .045 * (1 - i * .05), .25 + i * .04); [0, 4, 7, 12, 16].forEach((n, i) => INSTRUMENTS.glock(o, a + i * .07, midi(77 + n), .45, .8)); INSTRUMENTS.bell(o, a + .38, midi(89), .7, .9) } },
+  GEM_SWEEP: { style: 'tense glittering synth', bpm: 112, key: 62, chords: [[0, 3, 7, 10], [-4, 0, 3, 7], [-2, 2, 5, 9], [-5, -1, 2, 7]],
+    melody: ['0:12:2 2:15:2 4:19:4 10:17:2 12:15:4', '0:12:2 2:10:2 4:8:4 8:12:4 12:15:4', '0:14:2 2:17:2 4:21:4 10:19:2 12:17:4', '0:19:3 3:17:1 4:14:4 8:11:8'],
+    lead: 'bell', comp: 'arp', compPattern: 'x.x.x.x.x.x.x.x.', bass: 'synthBass', bassPattern: 'r..r..r.r..r..r.', wet: .35,
+    drums: { kick: 'x.......x.x.....', snare: '....x.......x...', hat: '.x.x.x.x.x.x.x.x', shaker: 'x...x...x...x...' },
+    // The hit: a crystal chime run up the scale with a bell on top, like gems spilling out.
+    hit: (o, a) => { [0, 3, 7, 10, 12, 15, 19].forEach((n, i) => INSTRUMENTS.glock(o, a + i * .06, midi(74 + n), .5, .75)); INSTRUMENTS.bell(o, a + .45, midi(98), .8, .9); DRUMS.triangle(o, a + .45, .6) } },
   MIDNIGHT_BARS: { style: 'midnight blues', bpm: 72, swing: .22, key: 70, chords: [[0, 4, 7, 10], [5, 9, 12, 15], [0, 4, 7, 10], [7, 10, 14, 17]],
     melody: ['0:7:3 3:10:1 4:12:4 8:15:2 10:12:2 12:10:4', '0:9:4 4:12:2 6:15:2 8:17:8', '0:15:3 3:12:1 4:10:4 8:7:4 12:3:4', '0:5:4 4:7:4 8:0:8'],
     lead: 'brass', comp: 'epiano', compPattern: 'x.....x.........', bass: 'upright', bassPattern: 'r---3---f---6---', wet: .35, leadOctave: -12,

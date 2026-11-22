@@ -1498,7 +1498,31 @@ def coin_face(side):
 
 COIN_CLIMB = {'HEADS': lambda: coin_face('HEADS'), 'TAILS': lambda: coin_face('TAILS')}
 
-CLASSIC_SETS = {'SS': STARS_STRIPES, 'DW': DIAMOND, 'IJ': INFERNO, 'PZ': PIAZZA, 'TX': TENX, 'CW': CARNIVAL, 'DV': DYNAMITE_VAULT, 'SD': SIMPLE_DOLLAR, 'BH': BLAZING, 'QH': QUICK_HIT, 'WB': WILD_BUFFALO, 'FR': FRUIT_STAND, 'JF': JADE_FORTUNE, 'CC': CITRUS_COAST, 'JT': JUNGLE_TITAN, 'CM': CHEEKY_MONKEY, 'BP': BAMBOO_PANDA, 'CQ': CRYSTAL_QUARRY, 'CB': COIN_CLIMB}
+# ---------------------------------------------------------------- Gem Sweep: the gem, the mine and the covered tile
+def sweep_bomb():
+    """MINE: a round black iron bomb with a brass cap, a short fuse and a hot spark, lit from inside by a red glint."""
+    sphere((0, -.1, 0), (.82, .82, .82), mat('BombIron', (.05, .05, .07), metallic=.7, rough=.25, coat=.5), 64)
+    bpy.ops.mesh.primitive_cylinder_add(vertices=48, radius=.26, depth=.3, location=(0, .78, 0), rotation=(math.radians(90), 0, 0))
+    bpy.ops.object.shade_smooth(); add(bpy.context.object, DARK_GOLD())
+    bpy.ops.mesh.primitive_torus_add(major_radius=.27, minor_radius=.05, location=(0, .93, 0), rotation=(math.radians(90), 0, 0)); add(bpy.context.object, GOLD())
+    tube([(0, .9, 0), (.12, 1.15, .05), (.32, 1.28, .1), (.48, 1.24, .12)], .05, mat('SweepFuse', (.3, .2, .08), rough=.8))
+    sphere((.52, 1.25, .12), (.17, .17, .17), mat('SweepSpark', (1, .85, .35), emission=(1, .6, .15), strength=14), 24)
+    for i in range(8):
+        a = i * math.tau / 8
+        sphere((.52 + .3 * math.cos(a), 1.25 + .3 * math.sin(a), .12), (.035, .035, .035), mat('SweepSpark2', (1, .9, .5), emission=(1, .75, .3), strength=10), 8)
+    sphere((-.3, .22, .66), (.16, .12, .08), mat('BombGlint', (1, 1, 1), emission=(1, 1, 1), strength=1.5), 16)
+
+def sweep_tile():
+    """TILE: the covered face, a slate block with a gold rim and a gold diamond on it, so the board reads as treasure."""
+    rounded_box((2.0, 2.0, .3), .16, mat('SweepSlate', (.06, .2, .24), rough=.35, coat=.5, bump=.15, bump_scale=12), loc=(0, 0, 0))
+    rounded_box((1.7, 1.7, .05), .12, mat('SweepInset', (.03, .12, .15), rough=.3, coat=.8), loc=(0, 0, .16))
+    for x, y, w, h in ((0, .86, 1.76, .07), (0, -.86, 1.76, .07), (.86, 0, .07, 1.76), (-.86, 0, .07, 1.76)):
+        rounded_box((w, h, .08), .03, BRIGHT_EMBLEM(), loc=(x, y, .18))
+    prism([(0, .52), (.4, 0), (0, -.52), (-.4, 0)], .06, .2, BRIGHT_EMBLEM(), .02)
+
+GEM_SWEEP = {'GEM': lambda: step_cut((.05, .8, .35)), 'MINE': sweep_bomb, 'TILE': sweep_tile}
+
+CLASSIC_SETS = {'SS': STARS_STRIPES, 'DW': DIAMOND, 'IJ': INFERNO, 'PZ': PIAZZA, 'TX': TENX, 'CW': CARNIVAL, 'DV': DYNAMITE_VAULT, 'SD': SIMPLE_DOLLAR, 'BH': BLAZING, 'QH': QUICK_HIT, 'WB': WILD_BUFFALO, 'FR': FRUIT_STAND, 'JF': JADE_FORTUNE, 'CC': CITRUS_COAST, 'JT': JUNGLE_TITAN, 'CM': CHEEKY_MONKEY, 'BP': BAMBOO_PANDA, 'CQ': CRYSTAL_QUARRY, 'CB': COIN_CLIMB, 'GS': GEM_SWEEP}
 
 
 # ---------------------------------------------------------------- the fish tables: bosses and seabeds
@@ -1654,6 +1678,9 @@ TILES = {
     'COIN_CLIMB': dict(bg=((.75, .88, 1), (.1, .2, .7), (.0, .02, .12)), name='COIN\nCLIMB', logo='COIN   CLIMB', font='abril', outline=(.02, .03, .2), sparkle=(1, .95, .7), pieces=[
         (lambda: coin_face('TAILS'), (-1.95, .9, 0), 1.5, (-20, 10, 14)), (lambda: coin_face('HEADS'), (0, 1.2, .3), 2.4, (-12, 0, 0)), (lux('COIN'), (1.95, .95, 0), 1.45, (0, 0, -12)),
         (star, (-1.0, 2.05, -.2), .8, (0, 0, 12)), (star, (1.05, 2.1, -.2), .7, (0, 0, -14))]),
+    'GEM_SWEEP': dict(bg=((.7, 1, .85), (.04, .42, .36), (.0, .06, .07)), name='GEM\nSWEEP', logo='GEM   SWEEP', font='abril', outline=(.0, .07, .05), sparkle=(.8, 1, .9), pieces=[
+        (sweep_bomb, (-1.95, .9, 0), 1.45, (0, 0, 14)), (lambda: step_cut((.05, .8, .35)), (0, 1.2, .3), 2.2, (0, 0, 0)), (amethyst_cluster, (1.95, .95, 0), 1.5, (0, 0, -10)),
+        (CRYSTAL_QUARRY['SAPPHIRE'], (-1.0, 2.05, -.2), .8, (0, 0, 12)), (CRYSTAL_QUARRY['RUBY'], (1.05, 2.1, -.2), .75, (0, 0, -14))]),
     'CITRUS_COAST': dict(bg=((1, .95, .6), (.05, .6, .7), (.0, .08, .15)), name='CITRUS\nCOAST', font='lucky', pieces=[
         (lemon, (-1.6, 1.05, 0), 1.9, (0, 0, 15)), (orange, (1.6, 1.0, 0), 1.6, (0, 0, 0)), (watermelon, (0, 1.35, .4), 1.8, (0, 0, 0))]),
     'JADE_FORTUNE': dict(bg=JADE, name='JADE\nFORTUNE', font='abril', outline=(.0, .07, .03), pieces=[

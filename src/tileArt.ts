@@ -14,6 +14,7 @@ export const TILE_ART: Record<string, number> = {
   DYNAMITE_VAULT: require('../assets/tiles/DYNAMITE_VAULT.jpg'),
   FRUIT_RUSH: require('../assets/tiles/FRUIT_RUSH.jpg'),
   GALAXY_KENO: require('../assets/tiles/GALAXY_KENO.jpg'),
+  GEM_SWEEP: require('../assets/tiles/GEM_SWEEP.jpg'),
   HEXA_KENO: require('../assets/tiles/HEXA_KENO.jpg'),
   HOT_7S: require('../assets/tiles/HOT_7S.jpg'),
   INFERNO_JACKPOT: require('../assets/tiles/INFERNO_JACKPOT.jpg'),
