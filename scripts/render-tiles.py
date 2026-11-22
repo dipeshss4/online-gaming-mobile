@@ -1467,7 +1467,38 @@ CRYSTAL_QUARRY = {'DIAMOND': lambda: round_brilliant((.92, .96, 1), 2.42), 'SAPP
     'AMETHYST': amethyst_cluster, 'GOLD': gold_nugget, 'CART': mine_cart}
 # Each classic game's FREE SPINS scatter: the star coin with its ribbon (Seven Stars' scatter).
 for builds in (STARS_STRIPES, DIAMOND, INFERNO, TENX): builds['SCATTER'] = video_scatter
-CLASSIC_SETS = {'SS': STARS_STRIPES, 'DW': DIAMOND, 'IJ': INFERNO, 'PZ': PIAZZA, 'TX': TENX, 'CW': CARNIVAL, 'DV': DYNAMITE_VAULT, 'SD': SIMPLE_DOLLAR, 'BH': BLAZING, 'QH': QUICK_HIT, 'WB': WILD_BUFFALO, 'FR': FRUIT_STAND, 'JF': JADE_FORTUNE, 'CC': CITRUS_COAST, 'JT': JUNGLE_TITAN, 'CM': CHEEKY_MONKEY, 'BP': BAMBOO_PANDA, 'CQ': CRYSTAL_QUARRY}
+# ---------------------------------------------------------------- Coin Climb: the two faces of its coin
+# Mirror gold seen face on reflects the dark room and reads black; the emblems are painted gold that glows a little.
+BRIGHT_EMBLEM = lambda: mat('CoinEmblem', (1, .72, .2), metallic=.35, rough=.28, coat=.6, emission=(1, .62, .15), strength=.35)
+
+def coin_face(side):
+    """Coin Climb's coin, face on: gold with a milled rim; HEADS a jewelled crown on red enamel, TAILS a star on blue."""
+    bpy.ops.mesh.primitive_cylinder_add(vertices=128, radius=1.0, depth=.2, location=(0, 0, 0)); coin = bpy.context.object
+    b = coin.modifiers.new('Bevel', 'BEVEL'); b.width = .05; b.segments = 4
+    bpy.ops.object.shade_smooth(); add(coin, GOLD())
+    enamel = mat('HeadsEnamel', (.42, .0, .03), rough=.08, coat=1) if side == 'HEADS' else mat('TailsEnamel', (.01, .07, .4), rough=.08, coat=1)
+    bpy.ops.mesh.primitive_cylinder_add(vertices=128, radius=.76, depth=.03, location=(0, 0, .1)); add(bpy.context.object, enamel); bpy.ops.object.shade_smooth()
+    bpy.ops.mesh.primitive_torus_add(major_radius=.79, minor_radius=.045, major_segments=128, location=(0, 0, .115)); add(bpy.context.object, DARK_GOLD()); bpy.ops.object.shade_smooth()
+    for i in range(36):
+        a = i * math.tau / 36
+        sphere((.9 * math.cos(a), .9 * math.sin(a), .1), (.035, .035, .025), DARK_GOLD(), 10)
+    if side == 'HEADS':
+        crown = [(-.42, -.2), (.42, -.2), (.48, .3), (.24, .06), (0, .38), (-.24, .06), (-.48, .3)]
+        prism([(x, y + .1) for x, y in crown], .06, .17, BRIGHT_EMBLEM(), .015)
+        prism([(-.42, -.17), (.42, -.17), (.42, -.06), (-.42, -.06)], .03, .19, BRIGHT_EMBLEM(), .01)
+        for (x, y), gem in (((-.48, .42), (.9, .05, .1)), ((0, .5), (.1, .5, 1)), ((.48, .42), (.1, .85, .3))):
+            sphere((x, y, .2), (.065, .065, .05), mat('Gem', gem, rough=.02, coat=1, emission=gem, strength=.6), 16)
+    else:
+        star = []
+        for i in range(10):
+            r = .44 if i % 2 == 0 else .19; a = math.pi / 2 + i * math.pi / 5
+            star.append((r * math.cos(a), .1 + r * math.sin(a)))
+        prism(star, .07, .19, BRIGHT_EMBLEM(), .02)
+    text(side, .27, .03, .008, BRIGHT_EMBLEM(), loc=(0, -.47, .14))
+
+COIN_CLIMB = {'HEADS': lambda: coin_face('HEADS'), 'TAILS': lambda: coin_face('TAILS')}
+
+CLASSIC_SETS = {'SS': STARS_STRIPES, 'DW': DIAMOND, 'IJ': INFERNO, 'PZ': PIAZZA, 'TX': TENX, 'CW': CARNIVAL, 'DV': DYNAMITE_VAULT, 'SD': SIMPLE_DOLLAR, 'BH': BLAZING, 'QH': QUICK_HIT, 'WB': WILD_BUFFALO, 'FR': FRUIT_STAND, 'JF': JADE_FORTUNE, 'CC': CITRUS_COAST, 'JT': JUNGLE_TITAN, 'CM': CHEEKY_MONKEY, 'BP': BAMBOO_PANDA, 'CQ': CRYSTAL_QUARRY, 'CB': COIN_CLIMB}
 
 
 # ---------------------------------------------------------------- the fish tables: bosses and seabeds
@@ -1620,6 +1651,9 @@ TILES = {
         (CRYSTAL_QUARRY['RUBY'], (-1.0, 2.0, -.2), .9, (0, 0, 12)), (CRYSTAL_QUARRY['EMERALD'], (1.05, 2.05, -.2), .8, (0, 0, -14))]),
     'VELVET_21': dict(bg=((.8, 1, .75), (.04, .42, .2), (.0, .06, .03)), name='VELVET\n21', logo='VELVET   21', font='abril', outline=(.0, .07, .03), sparkle=(1, .9, .6), pieces=[
         (chips, (-1.95, .9, 0), 1.6, (0, 0, 10)), (cards, (0, 1.2, .3), 2.6, (0, 0, 0)), (dice, (1.95, .95, 0), 1.4, (0, 0, -12))]),
+    'COIN_CLIMB': dict(bg=((.75, .88, 1), (.1, .2, .7), (.0, .02, .12)), name='COIN\nCLIMB', logo='COIN   CLIMB', font='abril', outline=(.02, .03, .2), sparkle=(1, .95, .7), pieces=[
+        (lambda: coin_face('TAILS'), (-1.95, .9, 0), 1.5, (-20, 10, 14)), (lambda: coin_face('HEADS'), (0, 1.2, .3), 2.4, (-12, 0, 0)), (lux('COIN'), (1.95, .95, 0), 1.45, (0, 0, -12)),
+        (star, (-1.0, 2.05, -.2), .8, (0, 0, 12)), (star, (1.05, 2.1, -.2), .7, (0, 0, -14))]),
     'CITRUS_COAST': dict(bg=((1, .95, .6), (.05, .6, .7), (.0, .08, .15)), name='CITRUS\nCOAST', font='lucky', pieces=[
         (lemon, (-1.6, 1.05, 0), 1.9, (0, 0, 15)), (orange, (1.6, 1.0, 0), 1.6, (0, 0, 0)), (watermelon, (0, 1.35, .4), 1.8, (0, 0, 0))]),
     'JADE_FORTUNE': dict(bg=JADE, name='JADE\nFORTUNE', font='abril', outline=(.0, .07, .03), pieces=[

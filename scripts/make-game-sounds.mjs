@@ -401,6 +401,12 @@ const GAMES = {
     drums: { brush: 'x.x.x.x.x.x.x.x.', ride: 'x..x..x.x..x..x.', rim: '....x.......x...' },
     // The hit: a riffle of cards, then two chips clinking down on the felt.
     hit: (o, a) => { for (let i = 0; i < 14; i++) noiseHit(o, a - .35 + i * .022, .5, { decay: .012, cut: 7000, high: 2000 }); INSTRUMENTS.glock(o, a, 2350, .08, .8); INSTRUMENTS.glock(o, a + .09, 2790, .08, .7); INSTRUMENTS.marimba(o, a + .12, midi(79), .5, .9) } },
+  COIN_CLIMB: { style: 'carnival brass climb', bpm: 128, key: 65, chords: [[0, 4, 7, 12], [5, 9, 12, 17], [7, 11, 14, 19], [0, 4, 7, 12]],
+    melody: ['0:12:2 2:14:2 4:16:2 6:19:4 10:16:2 12:19:4', '0:21:2 2:19:2 4:17:2 6:21:4 10:24:6', '0:19:2 2:21:2 4:23:2 6:26:4 10:23:2 12:19:4', '0:24:3 3:24:1 4:28:4 8:31:8'],
+    lead: 'brass', comp: 'stabs', compPattern: '..x...x...x...x.', bass: 'slap', bassPattern: 'r...5...r...5...', wet: .25,
+    drums: { kick: 'x...x...x...x...', clap: '....x.......x...', hat: '..x...x...x...x.', triangle: 'x.......x.......' },
+    // The hit: a coin spun on the table, then a bright run up the ladder.
+    hit: (o, a) => { for (let i = 0; i < 10; i++) DRUMS.triangle(o, a - .45 + i * .045 * (1 - i * .05), .25 + i * .04); [0, 4, 7, 12, 16].forEach((n, i) => INSTRUMENTS.glock(o, a + i * .07, midi(77 + n), .45, .8)); INSTRUMENTS.bell(o, a + .38, midi(89), .7, .9) } },
   MIDNIGHT_BARS: { style: 'midnight blues', bpm: 72, swing: .22, key: 70, chords: [[0, 4, 7, 10], [5, 9, 12, 15], [0, 4, 7, 10], [7, 10, 14, 17]],
     melody: ['0:7:3 3:10:1 4:12:4 8:15:2 10:12:2 12:10:4', '0:9:4 4:12:2 6:15:2 8:17:8', '0:15:3 3:12:1 4:10:4 8:7:4 12:3:4', '0:5:4 4:7:4 8:0:8'],
     lead: 'brass', comp: 'epiano', compPattern: 'x.....x.........', bass: 'upright', bassPattern: 'r---3---f---6---', wet: .35, leadOctave: -12,

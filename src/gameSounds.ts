@@ -38,6 +38,7 @@ export const GAME_SOUNDS: Record<string, GameSoundSet> = {
   BAMBOO_PANDA: { music: require('../assets/sounds/games/BAMBOO_PANDA-music.m4a'), open: require('../assets/sounds/games/BAMBOO_PANDA-open.m4a'), win: require('../assets/sounds/games/BAMBOO_PANDA-win.m4a') },
   CRYSTAL_QUARRY: { music: require('../assets/sounds/games/CRYSTAL_QUARRY-music.m4a'), open: require('../assets/sounds/games/CRYSTAL_QUARRY-open.m4a'), win: require('../assets/sounds/games/CRYSTAL_QUARRY-win.m4a') },
   VELVET_21: { music: require('../assets/sounds/games/VELVET_21-music.m4a'), open: require('../assets/sounds/games/VELVET_21-open.m4a'), win: require('../assets/sounds/games/VELVET_21-win.m4a') },
+  COIN_CLIMB: { music: require('../assets/sounds/games/COIN_CLIMB-music.m4a'), open: require('../assets/sounds/games/COIN_CLIMB-open.m4a'), win: require('../assets/sounds/games/COIN_CLIMB-win.m4a') },
   MIDNIGHT_BARS: { music: require('../assets/sounds/games/MIDNIGHT_BARS-music.m4a'), open: require('../assets/sounds/games/MIDNIGHT_BARS-open.m4a'), win: require('../assets/sounds/games/MIDNIGHT_BARS-win.m4a') },
 };
 /** What each game sounds like, for the admin and the docs. */
@@ -78,5 +79,6 @@ export const GAME_STYLES: Record<string, string> = {
   "BAMBOO_PANDA": "bamboo grove bounce",
   "CRYSTAL_QUARRY": "crystal cavern mallets",
   "VELVET_21": "velvet jazz club",
+  "COIN_CLIMB": "carnival brass climb",
   "MIDNIGHT_BARS": "midnight blues"
 };
