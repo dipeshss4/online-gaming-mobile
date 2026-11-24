@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, Easing, Image, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, Animated, Easing, Image, Platform, StyleSheet, Text, View } from 'react-native';
+import * as SecureStore from 'expo-secure-store';
 import { randomUUID } from 'expo-crypto';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Balance, Game, request } from './api';
@@ -15,12 +16,33 @@ import { BigWin } from './fx/BigWin';
  * (/api/gem-sweep); each tile turned is decided by the server and the board only shows what it says. A gem raises the
  * prize, a mine ends the round; CASH OUT takes the prize. The mines are only sent once the round is over. Each step
  * carries the step it was taken at, so a double tap is applied once, and a round left open is picked up again.
+ * RANDOM turns a tile chosen here (the server still decides what is under it), AUTO asks the server to cash out by itself
+ * at a chosen gem count (remembered on this device), and the prize panel ends with the last rounds the server settled.
  */
 export const supportsGemSweep = (game: Game) => game.engine?.layout === 'MINES_5X5';
 
 type Round = { id: string; status: 'PLAYING' | 'SETTLED'; mines: number; picks: number[]; gems: number; hit: number | null; mineTiles: number[] | null;
-  prize: number | null; next: number | null; actions: ('PICK' | 'CASH_OUT')[]; seq: number; stake: number; payout: number | null;
+  prize: number | null; next: number | null; actions: ('PICK' | 'CASH_OUT')[]; autoCashAt: number | null; seq: number; stake: number; payout: number | null;
   balance: number | null; currency: string | null };
+
+type Recent = { id: string; mines: number; gems: number; mine: boolean; multiplier: number; stake: number; payout: number };
+
+/** The gem count the player last chose for AUTO, kept on this device (null: off). */
+const AUTO_KEY = 'gem-sweep-auto';
+const autoStore = {
+  async read() {
+    try {
+      const value = Number(Platform.OS === 'web' ? localStorage.getItem(AUTO_KEY) : await SecureStore.getItemAsync(AUTO_KEY));
+      return Number.isInteger(value) && value >= 1 && value <= 24 ? value : null;
+    } catch { return null; }
+  },
+  async write(value: number | null) {
+    try {
+      if (Platform.OS === 'web') { if (value == null) localStorage.removeItem(AUTO_KEY); else localStorage.setItem(AUTO_KEY, String(value)); }
+      else if (value == null) await SecureStore.deleteItemAsync(AUTO_KEY); else await SecureStore.setItemAsync(AUTO_KEY, String(value));
+    } catch { /* this run only */ }
+  },
+};
 
 const SIZE = 25, MAX_MULTIPLIER = 10_000, QUICK = [1, 3, 5, 10, 24];
 const cash = (value: number) => `$${value.toFixed(2)}`;
@@ -73,6 +95,7 @@ export function NativeGemSweep({ game, token, initialBalance, onClose, onSettled
   const [round, setRound] = useState<Round | null>(null), [ready, setReady] = useState(false), [revealed, setRevealed] = useState(false);
   const [busy, setBusy] = useState(false), [pending, setPending] = useState<number | null>(null), [error, setError] = useState(''), [reduced, setReduced] = useState(false);
   const [banner, setBanner] = useState<{ text: string; gold: boolean } | null>(null);
+  const [auto, setAuto] = useState<number | null>(null), [recent, setRecent] = useState<Recent[]>([]);
   const [bigWin, setBigWin] = useState<{ payout: number; stake: number; multiplier: number; currency: string; id: string } | null>(null);
   const alive = useRef(true), lock = useRef(false), bannerId = useRef(0);
   const slam = useRef(new Animated.Value(0)).current, shake = useRef(new Animated.Value(0)).current;
@@ -86,10 +109,15 @@ export function NativeGemSweep({ game, token, initialBalance, onClose, onSettled
       .then(open => { if (alive.current && open) { setMines(open.mines); setRound(open); } })
       .catch(() => { if (alive.current) setError('Cannot check for an open round. Reopen the game to try again.'); })
       .finally(() => { if (alive.current) setReady(true); });
+    autoStore.read().then(value => { if (alive.current) setAuto(value); });
+    loadRecent();
     return () => { alive.current = false; };
   }, [token]);
 
   const playing = round?.status === 'PLAYING';
+
+  function loadRecent() { request<Recent[]>('/api/gem-sweep/recent', token).then(items => { if (alive.current) setRecent(items); }).catch(() => {}); }
+  function chooseAuto(value: number | null) { setAuto(value); void autoStore.write(value); }
 
   function boom() {
     if (reduced) return Promise.resolve();
@@ -105,6 +133,7 @@ export function NativeGemSweep({ game, token, initialBalance, onClose, onSettled
     Animated.spring(slam, { toValue: 1, friction: 4, tension: 110, useNativeDriver: true }).start();
     if (multiplier >= 10) setBigWin({ payout: paid, stake: next.stake, multiplier, currency: next.currency ?? 'USD', id: next.id }); else sound.result(multiplier);
     onSettled();
+    loadRecent();
     await wait(1700);
     if (alive.current && bannerId.current === id) setBanner(null);
   }
@@ -123,7 +152,7 @@ export function NativeGemSweep({ game, token, initialBalance, onClose, onSettled
       setRound(next);
       if (turned) {
         if (next.hit != null) { sound.play('crash'); await boom(); }
-        else sound.play('chime');
+        else sound.gem(next.gems);
         if (!alive.current) return;
       }
       if (next.status === 'SETTLED') {
@@ -152,10 +181,16 @@ export function NativeGemSweep({ game, token, initialBalance, onClose, onSettled
     if (!ready || playing) return;
     if (wallet && stake > wallet.balance) { setError('Insufficient available balance.'); return; }
     bannerId.current++; setBanner(null); setRound(null); setRevealed(false); sound.play('spin');
-    void run(() => request<Round>('/api/gem-sweep', token, { requestId: randomUUID(), stake, mines }));
+    void run(() => request<Round>('/api/gem-sweep', token, { requestId: randomUUID(), stake, mines, autoCashAt: autoAt }));
   }
   const pick = (tile: number) => {
     if (round && playing && !busy && !round.picks.includes(tile)) { sound.play('tap'); void run(() => request<Round>(`/api/gem-sweep/${round.id}/pick`, token, { tile, seq: round.seq }), tile); }
+  };
+  /** Turns a tile chosen at random among those still covered. */
+  const pickRandom = () => {
+    if (!round || !playing || busy) return;
+    const covered = Array.from({ length: SIZE }, (_, t) => t).filter(t => !round.picks.includes(t));
+    if (covered.length) pick(covered[Math.floor(Math.random() * covered.length)]);
   };
   const cashOut = () => { if (round?.actions.includes('CASH_OUT')) void run(() => request<Round>(`/api/gem-sweep/${round.id}/cash-out`, token, { seq: round.seq })); };
 
@@ -167,13 +202,22 @@ export function NativeGemSweep({ game, token, initialBalance, onClose, onSettled
     return 'hidden';
   };
 
-  const shown = round?.mines ?? mines, gems = round?.gems ?? 0, maxGems = maxGemsOf(shown), base = round?.stake ?? stake;
+  // During a round the panel shows the round; between rounds, the next one (the last round stays on the board).
+  const shown = playing ? round!.mines : mines, gems = round?.gems ?? 0, maxGems = maxGemsOf(shown), base = playing ? round!.stake : stake;
+  const from = playing ? gems : 0;
+  // AUTO for the next round, kept within what this many mines allow; during a round, what the round was started with.
+  const autoAt = auto == null ? null : Math.min(auto, maxGemsOf(mines)), shownAuto = playing ? round!.autoCashAt : autoAt;
   const status = pending != null ? 'TURNING THE TILE…' : playing
-    ? gems === 0 ? `${shown} ${shown === 1 ? 'MINE' : 'MINES'} HIDDEN · PICK A TILE` : `${gems} ${gems === 1 ? 'GEM' : 'GEMS'} · CASH OUT ${cash(round!.prize ?? 0)} OR PICK FOR ${cash(round!.next ?? 0)}`
+    ? gems === 0 ? `${shown} ${shown === 1 ? 'MINE' : 'MINES'} HIDDEN${shownAuto ? ` · AUTO AT ${shownAuto}` : ''} · PICK A TILE` : `${gems} ${gems === 1 ? 'GEM' : 'GEMS'} · CASH OUT ${cash(round!.prize ?? 0)} OR PICK FOR ${cash(round!.next ?? 0)}`
     : round ? 'SET YOUR MINES AND SWEEP AGAIN' : `CHOOSE YOUR MINES · FIRST GEM PAYS ${multiplierOf(mines, 1).toFixed(2)}×`;
   const canCash = !busy && !!round?.actions.includes('CASH_OUT');
   const locked = busy || playing;
-  const ladderFrom = (rows: number) => Array.from({ length: Math.max(0, rows) }, (_, i) => gems + 1 + i).filter(k => k <= maxGems);
+  const ladderFrom = (rows: number) => {
+    const ladder = Array.from({ length: Math.max(0, rows) }, (_, i) => from + 1 + i).filter(k => k <= maxGems);
+    // The AUTO row always shows, as the last row when it is further up the ladder than the rows shown.
+    if (ladder.length && shownAuto && shownAuto > from && !ladder.includes(shownAuto)) ladder.splice(ladder.length - 1, 1, shownAuto);
+    return ladder;
+  };
 
   return <GameShell game={game} balance={wallet} onBack={onClose} backDisabled={busy} status={status}
     notice={error ? <Text accessibilityRole="alert" style={s.error}>{error}</Text> : undefined}
@@ -181,6 +225,8 @@ export function NativeGemSweep({ game, token, initialBalance, onClose, onSettled
     win={cash(round?.status === 'SETTLED' ? round.payout ?? 0 : 0)}
     spin={{ busy, label: 'START', accessibilityLabel: 'Start a sweep', onPress: start, disabled: busy || !ready || playing }}
     controls={playing ? <View style={g.actions}>
+      <Tap haptic="select" accessibilityLabel="Turn a random tile" disabled={busy} onPress={pickRandom} style={[g.randomWrap, busy && { opacity: .4 }]}>
+        <LinearGradient colors={['#1f6a5a', '#0a2a2a']} style={g.random}><Text style={g.randomText}>RANDOM</Text></LinearGradient></Tap>
       <Tap haptic="win" accessibilityLabel={round!.prize ? `Cash out ${cash(round!.prize)}` : 'Cash out'} disabled={!canCash} onPress={cashOut}
         style={[g.cashWrap, !canCash && { opacity: .4 }]}>
         <LinearGradient colors={['#5ee08a', '#1a9a4a']} style={g.cash}>
@@ -198,11 +244,15 @@ export function NativeGemSweep({ game, token, initialBalance, onClose, onSettled
     </>}>
     {stage => {
       const wide = stage.width >= stage.height * 1.1;
-      // Landscape: the board on the left, the mines and prizes on the right. Portrait: the panel under the board.
-      const sideW = wide ? Math.min(300, Math.max(200, stage.width * .3)) : stage.width - 24;
-      const sideH = wide ? 0 : Math.min(230, stage.height * .34);
+      // Landscape: the board on the left, the mines and prizes on the right, side by side when the width allows (a phone
+      // on its side is short but wide). Portrait: the panels under the board.
+      const pair = wide && stage.width - (stage.height - 24) - 48 >= 420;
+      const sideW = !wide ? stage.width - 24 : pair ? Math.min(560, stage.width - (stage.height - 24) - 48) : Math.min(300, Math.max(200, stage.width * .3));
+      const sideH = wide ? 0 : Math.min(262, stage.height * .36);
       // The price rows fill what the mines and prize panels leave (about 26 points a row), so the panel never spills.
-      const rows = Math.min(4, Math.floor(((wide ? stage.height - 30 : sideH) - (wide ? 100 + 8 + 56 : 60)) / 25));
+      const strip = recent.length > 0 ? 28 : 0;
+      const rows = Math.min(4, Math.floor(((wide ? stage.height - 30 : sideH) - (!wide || pair ? 60 : 136 + 8 + 56) - strip) / 25));
+      const fit = Math.max(0, Math.floor(((wide && !pair ? sideW : sideW / 2) - 24) / 50));
       const ladder = ladderFrom(rows);
       const boardMax = wide ? Math.min(stage.height - 24, stage.width - sideW - 48) : Math.min(stage.width - 32, stage.height - sideH - 36);
       const gap = Math.max(4, boardMax * .018), cell = Math.floor((boardMax - gap * 6) / 5);
@@ -213,8 +263,9 @@ export function NativeGemSweep({ game, token, initialBalance, onClose, onSettled
             return <Tile key={t} index={t} size={cell} look={l} pending={pending === t} disabled={!playing || busy || l !== 'hidden'} onPress={() => pick(t)} />; })}
         </View>)}
       </Animated.View>;
-      const side = <View style={[g.side, { width: sideW }, !wide && { flexDirection: 'row', flexWrap: 'wrap' }]}>
-        <View style={[g.panel, !wide && { flexGrow: 1, flexBasis: '45%' }]} accessibilityLabel="Mines">
+      const row = !wide || pair;
+      const side = <View style={[g.side, { width: sideW }, row && { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start' }]}>
+        <View style={[g.panel, row && { flexGrow: 1, flexBasis: '45%' }]} accessibilityLabel="Mines">
           <Text style={g.label}>MINES</Text>
           <View style={g.stepper}>
             <Tap haptic="select" accessibilityLabel="Fewer mines" disabled={locked || mines <= 1} onPress={() => setMines(m => Math.max(1, m - 1))} style={[g.step, (locked || mines <= 1) && { opacity: .4 }]}><Text style={g.stepText}>−</Text></Tap>
@@ -223,16 +274,33 @@ export function NativeGemSweep({ game, token, initialBalance, onClose, onSettled
           </View>
           <View style={g.quick}>{QUICK.map(q => <Tap key={q} haptic="select" accessibilityLabel={`${q} mines`} disabled={locked} onPress={() => setMines(q)}
             style={[g.chip, q === shown && g.chipOn, locked && q !== shown && { opacity: .4 }]}><Text style={[g.chipText, q === shown && { color: '#03201a' }]}>{q}</Text></Tap>)}</View>
+          <View style={g.auto} accessibilityLabel="Automatic cash-out">
+            <Text style={[g.label, { fontSize: 10, letterSpacing: 1.5, flexShrink: 1 }]} numberOfLines={1}>AUTO CASH OUT</Text>
+            <View style={g.autoStepper}>
+              <Tap haptic="select" accessibilityLabel="Cash out after fewer gems" disabled={locked || autoAt == null} onPress={() => chooseAuto(autoAt != null && autoAt > 1 ? autoAt - 1 : null)}
+                style={[g.autoStep, (locked || autoAt == null) && { opacity: .4 }]}><Text style={g.autoStepText}>−</Text></Tap>
+              <Text style={[g.autoValue, !!shownAuto && { color: '#7affd0' }]}>{shownAuto ? `${shownAuto} ${shownAuto === 1 ? 'GEM' : 'GEMS'}` : 'OFF'}</Text>
+              <Tap haptic="select" accessibilityLabel="Cash out after more gems" disabled={locked || (autoAt ?? 0) >= maxGemsOf(mines)} onPress={() => chooseAuto((autoAt ?? 0) + 1)}
+                style={[g.autoStep, (locked || (autoAt ?? 0) >= maxGemsOf(mines)) && { opacity: .4 }]}><Text style={g.autoStepText}>+</Text></Tap>
+            </View>
+          </View>
         </View>
-        <View style={[g.panel, !wide && { flexGrow: 1, flexBasis: '45%' }]}>
+        <View style={[g.panel, row && { flexGrow: 1, flexBasis: '45%' }]}>
           <View style={g.stats}>
-            <View><Text style={g.label}>GEMS</Text><Text style={g.stat}>{gems} / {maxGems}</Text></View>
+            <View><Text style={g.label}>GEMS</Text><Text style={g.stat}>{gems} / {round ? maxGemsOf(round.mines) : maxGems}</Text></View>
             <View><Text style={g.label}>PRIZE</Text><Text style={g.stat}>{round?.status === 'SETTLED' ? cash(round.payout ?? 0) : round?.prize != null ? cash(round.prize) : '—'}</Text></View>
           </View>
-          {ladder.map((k, i) => <View key={k} style={[g.rung, i === 0 && playing && g.rungNext]}>
-            <Text style={[g.rungText, i === 0 && playing && { color: '#2a1600' }]}>{k} {k === 1 ? 'gem' : 'gems'}</Text>
+          {ladder.map((k, i) => <View key={k} style={[g.rung, i === 0 && playing && g.rungNext, k === shownAuto && g.rungAuto]}>
+            <Text style={[g.rungText, i === 0 && playing && { color: '#2a1600' }]}>{k} {k === 1 ? 'gem' : 'gems'}{k === shownAuto ? '  · AUTO' : ''}</Text>
             <Text style={[g.rungPrize, i === 0 && playing && { color: '#2a1600' }]} numberOfLines={1}>{multiplierOf(shown, k).toFixed(2)}× · {cash(Math.floor(base * multiplierOf(shown, k) * 100 + 1e-7) / 100)}</Text>
           </View>)}
+          {strip > 0 && <View style={g.recent} accessibilityLabel="Your last rounds, newest first">
+            {recent.slice(0, fit).map((r, i) => <View key={r.id} style={[g.recentChip, r.mine && g.recentMine, i === 0 && g.recentNewest]}
+              accessibilityLabel={r.mine ? `Mine after ${r.gems} gems` : `Paid ${r.multiplier.toFixed(2)} times`}>
+              {r.mine ? <Image source={ART.MINE} style={{ width: 18, height: 18 }} resizeMode="contain" />
+                : <Text style={g.recentText} numberOfLines={1}>{r.multiplier.toFixed(2)}×</Text>}
+            </View>)}
+          </View>}
         </View>
       </View>;
       return <LinearGradient colors={['#1f6a5a', '#0f3a3a', '#071a22']} style={[g.felt, { width: stage.width - 8, height: stage.height - 6, flexDirection: wide ? 'row' : 'column' }]}>
@@ -264,9 +332,23 @@ const g = StyleSheet.create({
   stat: { color: '#fff', fontWeight: '900', fontSize: 17 },
   rung: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 6, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8, backgroundColor: '#ffffff08' },
   rungNext: { backgroundColor: '#ffd23f' },
+  rungAuto: { borderWidth: 1, borderColor: '#7affd0' },
+  auto: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6, marginTop: 2, paddingTop: 5, borderTopWidth: 1, borderTopColor: '#7affd022' },
+  autoStepper: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  autoStep: { width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center', backgroundColor: '#0a2a2a', borderWidth: 1, borderColor: '#7affd077' },
+  autoStepText: { color: '#c8f4e4', fontWeight: '900', fontSize: 16, marginTop: -1 },
+  autoValue: { minWidth: 58, textAlign: 'center', color: '#8ab8ac', fontWeight: '900', fontSize: 12, letterSpacing: 1 },
+  recent: { flexDirection: 'row', gap: 4, marginTop: 2, overflow: 'hidden' },
+  recentChip: { minWidth: 46, height: 24, paddingHorizontal: 4, borderRadius: 999, alignItems: 'center', justifyContent: 'center', backgroundColor: '#03100f', borderWidth: 1, borderColor: '#7affd055' },
+  recentMine: { minWidth: 30, borderColor: '#ff7a5a77', backgroundColor: '#2a0808' },
+  recentNewest: { borderColor: '#7affd0' },
+  recentText: { color: '#7affd0', fontWeight: '800', fontSize: 11 },
   rungText: { color: '#b8d8d0', fontWeight: '700', fontSize: 12 },
   rungPrize: { color: '#ffe9a8', fontWeight: '900', fontSize: 12, flexShrink: 1 },
-  actions: { flexGrow: 1, flexDirection: 'row', justifyContent: 'flex-end' },
+  actions: { flexGrow: 1, flexDirection: 'row', justifyContent: 'flex-end', gap: 8 },
+  randomWrap: { flexShrink: 0 },
+  random: { borderRadius: 999, minHeight: 52, paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: '#7affd099' },
+  randomText: { color: '#c8fff0', fontWeight: '900', fontSize: 14, letterSpacing: 1 },
   cashWrap: { flexGrow: 1, maxWidth: 260 },
   cash: { borderRadius: 999, minHeight: 52, paddingVertical: 6, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: '#ffffff66' },
   cashText: { color: '#fff', fontWeight: '900', fontSize: 16, letterSpacing: 1 },

@@ -147,3 +147,8 @@ for (const [name, { notes, pace, wave: kind }] of Object.entries(scenes)) {
 }
 // The amount rolling up: one bright tick, played on every step of the count.
 { const b = buffer(.06); tone(b, 2400, 0, .03, 'sine', .2); tone(b, 3600, 0, .02, 'square', .03); write('tick', b, .4) }
+// Gem Sweep's gems: a bell note a pentatonic step higher for each gem of the round (gem-1 to gem-10), a fifth above it.
+;[659, 784, 880, 1047, 1175, 1319, 1568, 1760, 2093, 2349].forEach((note, i) => {
+  const b = buffer(.42); tone(b, note, 0, .3, 'sine', .13); tone(b, note * 1.5, .05, .24, 'sine', .055); tone(b, note * 2, 0, .07, 'triangle', .03)
+  write(`gem-${i + 1}`, b, .6)
+})

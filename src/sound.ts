@@ -14,7 +14,8 @@ import { GAME_SOUNDS } from './gameSounds';
 export type Scene = 'lobby' | 'slots' | 'roulette' | 'crash' | 'fish';
 export type SiteSound = { lobbyMusic: boolean; introSound: boolean; masterVolume: number };
 export type GameSound = { enabled: boolean; music: boolean; effects: boolean; musicVolume: number; effectsVolume: number };
-type Effect = 'chime' | 'spin' | 'reel-stop' | 'lose' | 'win-small' | 'win-good' | 'win-big' | 'crash' | 'cashout' | 'tap' | 'message' | 'fanfare' | 'intro' | 'shot' | 'coins' | 'reel-land' | 'tease' | 'bigwin' | 'tick';
+type Effect = 'chime' | 'spin' | 'reel-stop' | 'lose' | 'win-small' | 'win-good' | 'win-big' | 'crash' | 'cashout' | 'tap' | 'message' | 'fanfare' | 'intro' | 'shot' | 'coins' | 'reel-land' | 'tease' | 'bigwin' | 'tick' | GemNote;
+type GemNote = 'gem-1' | 'gem-2' | 'gem-3' | 'gem-4' | 'gem-5' | 'gem-6' | 'gem-7' | 'gem-8' | 'gem-9' | 'gem-10';
 
 const EFFECTS: Record<Effect, number> = {
   chime: require('../assets/sounds/chime.wav'), spin: require('../assets/sounds/spin.wav'), 'reel-stop': require('../assets/sounds/reel-stop.wav'),
@@ -23,6 +24,10 @@ const EFFECTS: Record<Effect, number> = {
   tap: require('../assets/sounds/tap.wav'), message: require('../assets/sounds/message.wav'), fanfare: require('../assets/sounds/fanfare.wav'),
   intro: require('../assets/sounds/intro.wav'), shot: require('../assets/sounds/shot.wav'), coins: require('../assets/sounds/coins.wav'),
   'reel-land': require('../assets/sounds/reel-land.wav'), tease: require('../assets/sounds/tease.wav'), bigwin: require('../assets/sounds/bigwin.wav'), tick: require('../assets/sounds/tick.wav'),
+  'gem-1': require('../assets/sounds/gem-1.wav'), 'gem-2': require('../assets/sounds/gem-2.wav'), 'gem-3': require('../assets/sounds/gem-3.wav'),
+  'gem-4': require('../assets/sounds/gem-4.wav'), 'gem-5': require('../assets/sounds/gem-5.wav'), 'gem-6': require('../assets/sounds/gem-6.wav'),
+  'gem-7': require('../assets/sounds/gem-7.wav'), 'gem-8': require('../assets/sounds/gem-8.wav'), 'gem-9': require('../assets/sounds/gem-9.wav'),
+  'gem-10': require('../assets/sounds/gem-10.wav'),
 };
 const MUSIC: Record<Scene, number> = {
   lobby: require('../assets/sounds/music-lobby.wav'), slots: require('../assets/sounds/music-slots.wav'),
@@ -112,6 +117,8 @@ class SoundDirector {
       void player.seekTo(0).then(() => player.play(), () => player.play());
     } catch { /* a missing sound never stops play */ }
   }
+  /** A gem found in Gem Sweep: a note a step higher for each gem of the round, up to the tenth. */
+  gem(count: number) { this.play(`gem-${Math.max(1, Math.min(10, count))}` as GemNote); }
   /** The round's result: the game's own win jingle (or a fanfare that grows with the multiplier), a soft tone for a loss. */
   result(multiplier: number) {
     if (multiplier > 0 && multiplier < 10 && this.playGame('win')) return;
