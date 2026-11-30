@@ -55,47 +55,86 @@ function geometry(rows: number, width: number, height: number) {
 function FallingBall({ ball, rows, geo, reduced, onPeg, onLanded }: {
   ball: Ball; rows: number; geo: ReturnType<typeof geometry>; reduced: boolean; onPeg: (row: number, rights: number) => void; onLanded: (ball: Ball) => void;
 }) {
-  const x = useRef(new Animated.Value(geo.w / 2)).current, y = useRef(new Animated.Value(geo.top - geo.dy * .9)).current;
+  // The whole fall is one native animation: a clock t from 0 (above the board) to rows + 1 (in the slot), with the ball's
+  // x and y and the glow on the peg it hits read off t by interpolation. Chaining a JS-started animation per row made
+  // each hop wait for the JS thread, and with the lobby still animating underneath a ball took a minute to land.
+  const t = useRef(new Animated.Value(0)).current;
+  const track = useRef<ReturnType<typeof plan> | null>(null);
+  if (!track.current) track.current = plan(ball, rows, geo);
   useEffect(() => {
-    if (reduced) { x.setValue(geo.w / 2 + (ball.slot - rows / 2) * geo.dx); y.setValue(geo.top + rows * geo.dy + 4); onLanded(ball); return; }
-    let stopped = false, current: Animated.CompositeAnimation | null = null;
-    // Where the ball touches down: just above the peg it hits on row i (after {@code rights} rights), or in its slot.
-    const contact = (i: number, rights: number) => i < rows
-      ? { x: geo.w / 2 + (rights - i / 2) * geo.dx, y: geo.top + i * geo.dy - geo.peg - geo.ball }
-      : { x: geo.w / 2 + (rights - rows / 2) * geo.dx, y: geo.top + rows * geo.dy + 4 };
-    const hop = (i: number, rights: number) => {
-      if (stopped) return;
-      if (i === rows) { onLanded(ball); return; }
-      onPeg(i, rights);
-      const next = rights + (ball.path[i] === 'R' ? 1 : 0), to = contact(i + 1, next), from = contact(i, rights);
-      const peak = Math.min(from.y, to.y) - geo.dy * .3;
-      current = Animated.parallel([
-        Animated.timing(x, { toValue: to.x, duration: ROW_MS, easing: Easing.linear, useNativeDriver: true }),
-        Animated.sequence([
-          Animated.timing(y, { toValue: peak, duration: ROW_MS * .35, easing: Easing.out(Easing.quad), useNativeDriver: true }),
-          Animated.timing(y, { toValue: to.y, duration: ROW_MS * .65, easing: Easing.in(Easing.quad), useNativeDriver: true }),
-        ]),
-      ]);
-      current.start(({ finished }) => { if (finished) hop(i + 1, next); });
-    };
-    // The first drop is a straight fall to the top peg.
-    current = Animated.timing(y, { toValue: contact(0, 0).y, duration: ROW_MS, easing: Easing.in(Easing.quad), useNativeDriver: true });
-    current.start(({ finished }) => { if (finished) hop(0, 0); });
-    return () => { stopped = true; current?.stop(); };
+    if (reduced) { t.setValue(rows + 1); onLanded(ball); return; }
+    let stopped = false;
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    let rights = 0;
+    for (let i = 0; i < rows; i++) {
+      const at = rights;
+      timers.push(setTimeout(() => { if (!stopped) onPeg(i, at); }, (i + 1) * ROW_MS));
+      if (ball.path[i] === 'R') rights++;
+    }
+    const run = Animated.timing(t, { toValue: rows + 1, duration: (rows + 1) * ROW_MS, easing: Easing.linear, useNativeDriver: true });
+    run.start(({ finished }) => { if (finished && !stopped) onLanded(ball); });
+    return () => { stopped = true; run.stop(); timers.forEach(clearTimeout); };
   }, []);
-  return <Animated.View pointerEvents="none" style={[p.ball, { width: geo.ball * 2, height: geo.ball * 2, borderRadius: geo.ball, left: -geo.ball, top: -geo.ball, transform: [{ translateX: x }, { translateY: y }] }]}>
+  const { xs, ys, gx, gy, go } = track.current;
+  const g = geo.peg * 3;
+  return <>
+  <Animated.View pointerEvents="none" style={[p.peg, p.pegHot, { width: g, height: g, borderRadius: g / 2, left: -g / 2, top: -g / 2, opacity: t.interpolate(go),
+    transform: [{ translateX: t.interpolate(gx) }, { translateY: t.interpolate(gy) }] }]} />
+  <Animated.View pointerEvents="none" style={[p.ball, { width: geo.ball * 2, height: geo.ball * 2, borderRadius: geo.ball, left: -geo.ball, top: -geo.ball,
+    transform: [{ translateX: t.interpolate(xs) }, { translateY: t.interpolate(ys) }] }]}>
     <LinearGradient colors={['#ffffff', '#ffc8f0', '#ff3fb4']} start={{ x: .3, y: .2 }} end={{ x: .8, y: 1 }} style={{ flex: 1, borderRadius: geo.ball }} />
-  </Animated.View>;
+  </Animated.View></>;
+}
+
+type Curve = { inputRange: number[]; outputRange: number[]; extrapolate: 'clamp' };
+/**
+ * A ball's fall as curves over the clock t: [0, 1] the straight drop onto the top peg, then [i + 1, i + 2] the hop
+ * from row i's peg to the next (a short rise, then a fall), sampled finely enough that the linear pieces look curved.
+ * The glow sits on the peg just hit and fades over the first part of each hop.
+ */
+function plan(ball: Ball, rows: number, geo: ReturnType<typeof geometry>) {
+  const contact = (i: number, rights: number) => i < rows
+    ? { x: geo.w / 2 + (rights - i / 2) * geo.dx, y: geo.top + i * geo.dy - geo.peg - geo.ball }
+    : { x: geo.w / 2 + (rights - rows / 2) * geo.dx, y: geo.top + rows * geo.dy + 4 };
+  const curve = (): Curve => ({ inputRange: [], outputRange: [], extrapolate: 'clamp' });
+  const xs = curve(), ys = curve(), gx = curve(), gy = curve(), go = curve();
+  const add = (c: Curve, at: number, v: number) => { c.inputRange.push(at); c.outputRange.push(v); };
+  const start = { x: geo.w / 2, y: geo.top - geo.dy * .9 }, top = contact(0, 0);
+  for (const f of [0, .25, .5, .75]) { add(xs, f, start.x); add(ys, f, start.y + (top.y - start.y) * f * f); }
+  add(go, 0, 0); add(gx, 0, -99); add(gy, 0, -99);
+  let rights = 0;
+  for (let i = 0; i < rows; i++) {
+    const from = contact(i, rights), next = rights + (ball.path[i] === 'R' ? 1 : 0), to = contact(i + 1, next);
+    const peak = Math.min(from.y, to.y) - geo.dy * .3, base = i + 1;
+    // Up to the peak over the first 35% (ease out), then down (ease in); x moves evenly.
+    for (const f of [0, .1, .2, .35, .5, .65, .8, .9]) {
+      add(xs, base + f, from.x + (to.x - from.x) * f);
+      const y = f <= .35 ? from.y + (peak - from.y) * (1 - (1 - f / .35) ** 2) : peak + (to.y - peak) * ((f - .35) / .65) ** 2;
+      add(ys, base + f, y);
+    }
+    // The peg hit at the start of this hop: jump the glow there (two points at almost the same t), bright, then fade.
+    const px = geo.w / 2 + (rights + 1 - (i + 2) / 2) * geo.dx, py = geo.top + i * geo.dy;
+    add(gx, base - .001, gx.outputRange[gx.outputRange.length - 1]); add(gx, base, px);
+    add(gy, base - .001, gy.outputRange[gy.outputRange.length - 1]); add(gy, base, py);
+    add(go, base - .001, 0); add(go, base, 1); add(go, base + .6, 0);
+    rights = next;
+  }
+  const end = contact(rows, rights);
+  add(xs, rows + 1, end.x); add(ys, rows + 1, end.y);
+  add(gx, rows + 1, gx.outputRange[gx.outputRange.length - 1]); add(gy, rows + 1, gy.outputRange[gy.outputRange.length - 1]); add(go, rows + 1, 0);
+  return { xs, ys, gx, gy, go };
 }
 
 export function NativePrismDrop({ game, token, initialBalance, onClose, onSettled }: { game: Game; token: string; userId: string; initialBalance: Balance | null; onClose: () => void; onSettled: () => void }) {
   const [stake, setStake] = useState(game.minStake), [wallet, setWallet] = useState(initialBalance);
   const [choice, setChoice] = useState<{ rows: number; risk: Risk }>({ rows: 12, risk: 'MED' });
   const [falling, setFalling] = useState<Ball[]>([]), [recent, setRecent] = useState<{ id: string; multiplier: number; slot: number; rows: number }[]>([]);
-  const [lastWin, setLastWin] = useState(0), [hot, setHot] = useState<{ pegs: Set<string>; slot: number | null }>({ pegs: new Set(), slot: null });
+  const [lastWin, setLastWin] = useState(0), [hot, setHot] = useState<{ slot: number | null }>({ slot: null });
   const [requesting, setRequesting] = useState(false), [autoLeft, setAutoLeft] = useState(0), [error, setError] = useState(''), [reduced, setReduced] = useState(false);
   const [bigWin, setBigWin] = useState<{ payout: number; stake: number; multiplier: number; currency: string; id: string } | null>(null);
   const alive = useRef(true), lock = useRef(false), autoRef = useRef(0), held = useRef(0), server = useRef<Balance | null>(initialBalance), fallingRef = useRef<Ball[]>([]);
+  const lastPeg = useRef(0);
+  const settleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const { rows, risk } = choice;
   const busy = falling.length > 0 || requesting;
 
@@ -103,7 +142,7 @@ export function NativePrismDrop({ game, token, initialBalance, onClose, onSettle
     alive.current = true;
     AccessibilityInfo.isReduceMotionEnabled().then(setReduced);
     choiceStore.read().then(saved => { if (alive.current && saved) setChoice(saved); });
-    return () => { alive.current = false; autoRef.current = 0; };
+    return () => { alive.current = false; autoRef.current = 0; if (settleTimer.current) clearTimeout(settleTimer.current); };
   }, [token]);
 
   // What each slot pays, read from the engine's paytable (["R12", "MED", "S0"] → 38×).
@@ -125,10 +164,10 @@ export function NativePrismDrop({ game, token, initialBalance, onClose, onSettle
   function showBalance() { const base = server.current; if (base) setWallet({ ...base, balance: Math.round((base.balance - held.current) * 100) / 100 }); }
 
   function onPeg(row: number, rights: number) {
-    if (fallingRef.current.length < 4 || row % 2 === 0) sound.peg(row, rows);
-    const key = `${row}-${rights + 1}`;
-    setHot(h => ({ ...h, pegs: new Set(h.pegs).add(key) }));
-    setTimeout(() => { if (alive.current) setHot(h => { const pegs = new Set(h.pegs); pegs.delete(key); return { ...h, pegs }; }); }, 140);
+    // At most one tick every 180 ms however many balls are falling: each sound is a native player call, and a tick per
+    // row per ball (60+ a second under AUTO) held up the JS thread for seconds on an Android phone.
+    const now = Date.now();
+    if (now - lastPeg.current >= 180) { lastPeg.current = now; sound.peg(row, rows); }
   }
   function onLanded(ball: Ball) {
     if (!alive.current) return;
@@ -138,11 +177,14 @@ export function NativePrismDrop({ game, token, initialBalance, onClose, onSettle
     showBalance();
     sound.slot(ball.multiplier);
     setLastWin(ball.payout);
-    setHot(h => ({ ...h, slot: ball.slot }));
-    setTimeout(() => { if (alive.current) setHot(h => h.slot === ball.slot ? { ...h, slot: null } : h); }, 260);
+    setHot({ slot: ball.slot });
+    setTimeout(() => { if (alive.current) setHot(h => h.slot === ball.slot ? { slot: null } : h); }, 260);
     setRecent(list => [{ id: ball.id, multiplier: ball.multiplier, slot: ball.slot, rows: ball.path.length }, ...list].slice(0, 12));
     if (ball.multiplier >= 10) setBigWin({ payout: ball.payout, stake: ball.stake, multiplier: ball.multiplier, currency: ball.currency, id: ball.id });
-    onSettled();
+    // The app refreshes the lobby (games, wallet, history) on onSettled: once the board is quiet, not for every ball.
+    // Per ball, AUTO reloaded and redrew the whole lobby behind the game every second and starved the JS thread.
+    if (settleTimer.current) clearTimeout(settleTimer.current);
+    settleTimer.current = setTimeout(() => { if (alive.current && !fallingRef.current.length && !autoRef.current) onSettled(); }, 1200);
   }
 
   async function drop(): Promise<boolean> {
@@ -201,7 +243,7 @@ export function NativePrismDrop({ game, token, initialBalance, onClose, onSettle
     bet={<BetBar inline label="BET" value={stake} onChange={setStake} min={game.minStake} max={game.maxStake} disabled={autoLeft > 0} />}
     win={cash(lastWin)}
     spin={{ busy: requesting && !autoLeft, label: 'DROP', accessibilityLabel: 'Drop a ball', onPress: () => { void drop(); }, disabled: requesting || autoLeft > 0 }}
-    controls={<View style={p.actions}>
+    side={<View style={p.actions}>
       {autoLeft > 0
         ? <Tap haptic="select" accessibilityLabel="Stop AUTO" onPress={stopAuto} style={p.autoWrap}>
             <LinearGradient colors={['#e85a5a', '#9a1a2a']} style={p.auto}><Text style={p.autoText}>STOP</Text><Text style={p.autoSmall}>{autoLeft} left</Text></LinearGradient></Tap>
@@ -223,8 +265,8 @@ export function NativePrismDrop({ game, token, initialBalance, onClose, onSettle
       const slotW = geo.dx * .9, fs = Math.max(8, Math.min(13, geo.dx * .3));
       const board = <View accessibilityLabel={`Peg board, ${rows} rows`} style={[p.board, { width: geo.w, height: geo.h }]}>
         {Array.from({ length: rows }, (_, r) => Array.from({ length: r + 3 }, (_, j) => {
-          const on = hot.pegs.has(`${r}-${j}`), size = geo.peg * (on ? 3 : 2);
-          return <View key={`${r}-${j}`} style={[p.peg, on && p.pegHot, { width: size, height: size, borderRadius: size / 2,
+          const size = geo.peg * 2;
+          return <View key={`${r}-${j}`} style={[p.peg, { width: size, height: size, borderRadius: size / 2,
             left: geo.w / 2 + (j - (r + 2) / 2) * geo.dx - size / 2, top: geo.top + r * geo.dy - size / 2 }]} />;
         }))}
         {pays.map((m, k) => <View key={k} style={[p.slot, hot.slot === k && !falling.length && p.slotHot, { width: slotW, height: 26, backgroundColor: slotColour(k, rows),
@@ -289,9 +331,9 @@ const p = StyleSheet.create({
   recentChip: { minWidth: 42, height: 22, paddingHorizontal: 4, borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
   recentNewest: { borderWidth: 2, borderColor: '#fff' },
   recentText: { color: '#140a2a', fontWeight: '800', fontSize: 11 },
-  actions: { flexDirection: 'row', gap: 8 },
+  actions: { flexDirection: 'row', gap: 6 },
   autoWrap: { flexShrink: 0 },
-  auto: { borderRadius: 999, minHeight: 52, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: '#aab4ff99' },
+  auto: { borderRadius: 999, minHeight: 46, paddingHorizontal: 10, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: '#aab4ff99' },
   autoText: { color: '#e8ecff', fontWeight: '900', fontSize: 14, letterSpacing: 1 },
   autoSmall: { color: '#e8ecff', fontWeight: '800', fontSize: 11 },
 });

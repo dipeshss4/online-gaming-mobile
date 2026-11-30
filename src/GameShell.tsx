@@ -34,7 +34,7 @@ const AUTO_COUNTS = [10, 25, 50, 100];
 /** The console's frame: polished gold, bright along the top. */
 const GOLD_RIM = ['#fff1b0', '#e0a22a', '#7a4a08', '#c8861a'] as const;
 
-export function GameShell({ game, balance, onBack, backDisabled, status, notice, info, bet, win, spin, controls, overlay, play, children }: {
+export function GameShell({ game, balance, onBack, backDisabled, status, notice, info, bet, win, spin, controls, side, overlay, play, children }: {
   game: Game; balance: Balance | null; onBack: () => void; backDisabled?: boolean;
   /** One line under the game: what is happening now. */
   status?: string;
@@ -46,6 +46,8 @@ export function GameShell({ game, balance, onBack, backDisabled, status, notice,
   spin?: { label: string; onPress: () => void; disabled?: boolean; busy?: boolean; accessibilityLabel?: string };
   /** Replaces bet, WIN and SPIN, for games with their own controls (crash, roulette). */
   controls?: React.ReactNode;
+  /** Extra buttons beside SPIN, keeping bet, WIN and SPIN (Prism Drop's AUTO ×10 / ×25). */
+  side?: React.ReactNode;
   /** Drawn over the whole game: banners and celebrations. */
   overlay?: React.ReactNode;
   /** A reel game's pace and the admin's rules: STOP, TURBO and AUTO. */
@@ -111,6 +113,7 @@ export function GameShell({ game, balance, onBack, backDisabled, status, notice,
       {controls ?? <>
         <View style={[g.bet, !landscape && width < 600 && g.betStacked]}>{bet}</View>
         {win !== undefined && <View style={g.win}><WinMeter value={win} color="#ffe45c" style={StyleSheet.flatten([g.winValue, compact && { fontSize: 24 }])} /><Text style={g.winLabel}>WIN</Text></View>}
+        {side}
         {play && (play.rules.turboAllowed || play.rules.autoplay.enabled) && <View style={g.side}>
           {play.rules.autoplay.enabled && <Tap haptic="select" accessibilityLabel={auto ? 'Stop autoplay' : 'Autoplay'} accessibilityState={{ selected: auto }}
             disabled={!auto && (busy || !!spin?.disabled)} onPress={() => auto ? stopAuto() : setPicking(true)}
