@@ -413,6 +413,12 @@ const GAMES = {
     drums: { kick: 'x.......x.x.....', snare: '....x.......x...', hat: '.x.x.x.x.x.x.x.x', shaker: 'x...x...x...x...' },
     // The hit: a crystal chime run up the scale with a bell on top, like gems spilling out.
     hit: (o, a) => { [0, 3, 7, 10, 12, 15, 19].forEach((n, i) => INSTRUMENTS.glock(o, a + i * .06, midi(74 + n), .5, .75)); INSTRUMENTS.bell(o, a + .45, midi(98), .8, .9); DRUMS.triangle(o, a + .45, .6) } },
+  PRISM_DROP: { style: 'bouncing glass arpeggios', bpm: 120, key: 64, chords: [[0, 4, 7, 11], [-3, 0, 4, 7], [5, 9, 12, 16], [7, 11, 14, 17]],
+    melody: ['0:19:1 1:16:1 2:12:2 4:19:1 5:16:1 6:12:2 8:21:4 12:19:4', '0:16:2 2:19:2 4:23:4 8:21:2 10:19:2 12:16:4', '0:17:1 1:21:1 2:24:2 4:21:2 6:17:2 8:24:4 12:21:4', '0:19:2 2:23:2 4:26:4 8:24:8'],
+    lead: 'marimba', comp: 'arp', compPattern: 'x.xxx.xxx.xxx.xx', arp: true, bass: 'synthBass', bassPattern: 'r...r.5.r...r.5.', wet: .3, leadOctave: 12,
+    drums: { kick: 'x...x...x...x...', clap: '....x.......x...', hat: '..x...x...x...x.', shaker: 'x.x.x.x.x.x.x.x.' },
+    // The hit: a ball pinging down the pegs, faster and higher, then landing in a bright chord.
+    hit: (o, a) => { for (let i = 0; i < 9; i++) INSTRUMENTS.glock(o, a - .5 + i * .055 * (1 - i * .04), midi(76 + (i % 2 ? 4 : 0) + i), .3, .6); [0, 4, 7, 12].forEach((n, i) => INSTRUMENTS.bell(o, a + .05 + i * .04, midi(76 + n), .7, .8)); DRUMS.triangle(o, a + .05, .6) } },
   MIDNIGHT_BARS: { style: 'midnight blues', bpm: 72, swing: .22, key: 70, chords: [[0, 4, 7, 10], [5, 9, 12, 15], [0, 4, 7, 10], [7, 10, 14, 17]],
     melody: ['0:7:3 3:10:1 4:12:4 8:15:2 10:12:2 12:10:4', '0:9:4 4:12:2 6:15:2 8:17:8', '0:15:3 3:12:1 4:10:4 8:7:4 12:3:4', '0:5:4 4:7:4 8:0:8'],
     lead: 'brass', comp: 'epiano', compPattern: 'x.....x.........', bass: 'upright', bassPattern: 'r---3---f---6---', wet: .35, leadOctave: -12,

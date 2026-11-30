@@ -14,8 +14,9 @@ import { GAME_SOUNDS } from './gameSounds';
 export type Scene = 'lobby' | 'slots' | 'roulette' | 'crash' | 'fish';
 export type SiteSound = { lobbyMusic: boolean; introSound: boolean; masterVolume: number };
 export type GameSound = { enabled: boolean; music: boolean; effects: boolean; musicVolume: number; effectsVolume: number };
-type Effect = 'chime' | 'spin' | 'reel-stop' | 'lose' | 'win-small' | 'win-good' | 'win-big' | 'crash' | 'cashout' | 'tap' | 'message' | 'fanfare' | 'intro' | 'shot' | 'coins' | 'reel-land' | 'tease' | 'bigwin' | 'tick' | GemNote;
+type Effect = 'chime' | 'spin' | 'reel-stop' | 'lose' | 'win-small' | 'win-good' | 'win-big' | 'crash' | 'cashout' | 'tap' | 'message' | 'fanfare' | 'intro' | 'shot' | 'coins' | 'reel-land' | 'tease' | 'bigwin' | 'tick' | GemNote | PegNote | 'slot-low' | 'slot-win' | 'slot-big';
 type GemNote = 'gem-1' | 'gem-2' | 'gem-3' | 'gem-4' | 'gem-5' | 'gem-6' | 'gem-7' | 'gem-8' | 'gem-9' | 'gem-10';
+type PegNote = 'peg-1' | 'peg-2' | 'peg-3' | 'peg-4' | 'peg-5' | 'peg-6' | 'peg-7' | 'peg-8';
 
 const EFFECTS: Record<Effect, number> = {
   chime: require('../assets/sounds/chime.wav'), spin: require('../assets/sounds/spin.wav'), 'reel-stop': require('../assets/sounds/reel-stop.wav'),
@@ -28,6 +29,10 @@ const EFFECTS: Record<Effect, number> = {
   'gem-4': require('../assets/sounds/gem-4.wav'), 'gem-5': require('../assets/sounds/gem-5.wav'), 'gem-6': require('../assets/sounds/gem-6.wav'),
   'gem-7': require('../assets/sounds/gem-7.wav'), 'gem-8': require('../assets/sounds/gem-8.wav'), 'gem-9': require('../assets/sounds/gem-9.wav'),
   'gem-10': require('../assets/sounds/gem-10.wav'),
+  'peg-1': require('../assets/sounds/peg-1.wav'), 'peg-2': require('../assets/sounds/peg-2.wav'), 'peg-3': require('../assets/sounds/peg-3.wav'),
+  'peg-4': require('../assets/sounds/peg-4.wav'), 'peg-5': require('../assets/sounds/peg-5.wav'), 'peg-6': require('../assets/sounds/peg-6.wav'),
+  'peg-7': require('../assets/sounds/peg-7.wav'), 'peg-8': require('../assets/sounds/peg-8.wav'),
+  'slot-low': require('../assets/sounds/slot-low.wav'), 'slot-win': require('../assets/sounds/slot-win.wav'), 'slot-big': require('../assets/sounds/slot-big.wav'),
 };
 const MUSIC: Record<Scene, number> = {
   lobby: require('../assets/sounds/music-lobby.wav'), slots: require('../assets/sounds/music-slots.wav'),
@@ -108,7 +113,7 @@ class SoundDirector {
     if (volume <= 0) return;
     try {
       const pool = this.effects.get(effect) ?? [];
-      const size = effect === 'reel-stop' || effect === 'reel-land' || effect === 'tap' || effect === 'tick' ? 3 : 1;
+      const size = effect === 'reel-stop' || effect === 'reel-land' || effect === 'tap' || effect === 'tick' || effect.startsWith('peg-') ? 3 : 1;
       let index = this.turn.get(effect) ?? 0;
       if (!pool[index]) { pool[index] = createAudioPlayer(EFFECTS[effect]); this.effects.set(effect, pool); }
       this.turn.set(effect, (index + 1) % size);
@@ -119,6 +124,10 @@ class SoundDirector {
   }
   /** A gem found in Gem Sweep: a note a step higher for each gem of the round, up to the tenth. */
   gem(count: number) { this.play(`gem-${Math.max(1, Math.min(10, count))}` as GemNote); }
+  /** A peg hit by a Prism Drop ball on row {@code row} of {@code rows}: a tick that climbs toward the slots. */
+  peg(row: number, rows: number) { this.play(`peg-${1 + Math.round(7 * row / Math.max(1, rows - 1))}` as PegNote); }
+  /** A Prism Drop ball in its slot: a knock below the bet, a chord at or above it, a bigger one from 10×. */
+  slot(multiplier: number) { this.play(multiplier < 1 ? 'slot-low' : multiplier >= 10 ? 'slot-big' : 'slot-win'); }
   /** The round's result: the game's own win jingle (or a fanfare that grows with the multiplier), a soft tone for a loss. */
   result(multiplier: number) {
     if (multiplier > 0 && multiplier < 10 && this.playGame('win')) return;

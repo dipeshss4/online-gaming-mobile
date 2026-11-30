@@ -152,3 +152,9 @@ for (const [name, { notes, pace, wave: kind }] of Object.entries(scenes)) {
   const b = buffer(.42); tone(b, note, 0, .3, 'sine', .13); tone(b, note * 1.5, .05, .24, 'sine', .055); tone(b, note * 2, 0, .07, 'triangle', .03)
   write(`gem-${i + 1}`, b, .6)
 })
+// Prism Drop: a glassy tick for each peg the ball hits, higher as it nears the slots (peg-1 to peg-8), and the slot it
+// lands in: a soft knock below the bet, a chord at or above it, a bigger chord from 10×.
+for (let i = 0; i < 8; i++) { const b = buffer(.1); tone(b, 1100 + 900 * i / 7, 0, .06, 'triangle', .045); write(`peg-${i + 1}`, b, .5) }
+{ const b = buffer(.2); tone(b, 220, 0, .14, 'sine', .08); write('slot-low', b, .6) }
+{ const b = buffer(.45); [587, 740].forEach((note, i) => tone(b, note, i * .06, .32, 'sine', .1)); write('slot-win', b, .6) }
+{ const b = buffer(.55); [784, 988, 1175, 1568].forEach((note, i) => tone(b, note, i * .06, .32, 'sine', .1)); write('slot-big', b, .6) }

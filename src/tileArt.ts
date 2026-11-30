@@ -27,6 +27,7 @@ export const TILE_ART: Record<string, number> = {
   MONEY_MONSOON: require('../assets/tiles/MONEY_MONSOON.jpg'),
   ORANGE_RUSH: require('../assets/tiles/ORANGE_RUSH.jpg'),
   PIAZZA_7S: require('../assets/tiles/PIAZZA_7S.jpg'),
+  PRISM_DROP: require('../assets/tiles/PRISM_DROP.jpg'),
   QUICK_HIT: require('../assets/tiles/QUICK_HIT.jpg'),
   ROULETTE: require('../assets/tiles/ROULETTE.jpg'),
   SEVEN_STARS_DELUXE: require('../assets/tiles/SEVEN_STARS_DELUXE.jpg'),

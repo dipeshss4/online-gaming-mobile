@@ -1522,6 +1522,29 @@ def sweep_tile():
 
 GEM_SWEEP = {'GEM': lambda: step_cut((.05, .8, .35)), 'MINE': sweep_bomb, 'TILE': sweep_tile}
 
+# ---------------------------------------------------------------- Prism Drop: the peg pyramid, its balls and a glass prism
+def peg_pyramid():
+    """PEGS: five rows of polished pegs in a triangle on a dark glass plate, a neon ball bouncing in from the top."""
+    prism([(0, 1.25), (1.25, -1.0), (-1.25, -1.0)], .06, -.12, mat('PegPlate', (.05, .04, .2), rough=.08, coat=1), .04)
+    peg = mat('Peg', (.85, .88, 1), metallic=1, rough=.12)
+    for r in range(5):
+        for j in range(r + 3):
+            x, y = (j - (r + 2) / 2) * .36, .85 - r * .4
+            sphere((x, y, 0), (.075, .075, .075), peg, 24)
+    sphere((.18, .42, .12), (.14, .14, .14), mat('PegBall', (1, .25, .7), rough=.05, coat=1, emission=(1, .2, .65), strength=1.8), 48)
+
+def neon_ball(colour):
+    """BALL: a glossy ball that glows from inside."""
+    def build():
+        sphere((0, 0, 0), (1, 1, 1), mat('NeonBall', colour, rough=.04, coat=1, emission=colour, strength=1.4), 64)
+        sphere((-.35, .38, .82), (.22, .16, .08), mat('BallGlint', (1, 1, 1), emission=(1, 1, 1), strength=2), 16)
+    return build
+
+def glass_prism():
+    """PRISM: a triangular bar of violet glass, its edges catching the light."""
+    o = prism([(0, .9), (.78, -.45), (-.78, -.45)], 1.6, .8, gem_mat('PrismGlass', (.55, .35, 1), 1.5, .25), .03)
+    o.rotation_euler = (math.radians(70), math.radians(0), math.radians(18))
+
 CLASSIC_SETS = {'SS': STARS_STRIPES, 'DW': DIAMOND, 'IJ': INFERNO, 'PZ': PIAZZA, 'TX': TENX, 'CW': CARNIVAL, 'DV': DYNAMITE_VAULT, 'SD': SIMPLE_DOLLAR, 'BH': BLAZING, 'QH': QUICK_HIT, 'WB': WILD_BUFFALO, 'FR': FRUIT_STAND, 'JF': JADE_FORTUNE, 'CC': CITRUS_COAST, 'JT': JUNGLE_TITAN, 'CM': CHEEKY_MONKEY, 'BP': BAMBOO_PANDA, 'CQ': CRYSTAL_QUARRY, 'CB': COIN_CLIMB, 'GS': GEM_SWEEP}
 
 
@@ -1681,6 +1704,9 @@ TILES = {
     'GEM_SWEEP': dict(bg=((.7, 1, .85), (.04, .42, .36), (.0, .06, .07)), name='GEM\nSWEEP', logo='GEM   SWEEP', font='abril', outline=(.0, .07, .05), sparkle=(.8, 1, .9), pieces=[
         (sweep_bomb, (-1.95, .9, 0), 1.45, (0, 0, 14)), (lambda: step_cut((.05, .8, .35)), (0, 1.2, .3), 2.2, (0, 0, 0)), (amethyst_cluster, (1.95, .95, 0), 1.5, (0, 0, -10)),
         (CRYSTAL_QUARRY['SAPPHIRE'], (-1.0, 2.05, -.2), .8, (0, 0, 12)), (CRYSTAL_QUARRY['RUBY'], (1.05, 2.1, -.2), .75, (0, 0, -14))]),
+    'PRISM_DROP': dict(bg=((.95, .75, 1), (.25, .15, .75), (.02, .01, .1)), name='PRISM\nDROP', logo='PRISM   DROP', font='abril', outline=(.05, .02, .2), sparkle=(1, .8, 1), pieces=[
+        (neon_ball((.1, .85, 1)), (-1.95, .9, 0), .7, (0, 0, 0)), (peg_pyramid, (0, 1.15, .3), 1.55, (0, 0, 0)), (glass_prism, (1.95, .95, 0), 1.0, (0, 0, -10)),
+        (neon_ball((1, .3, .75)), (-1.0, 2.05, -.2), .32, (0, 0, 0)), (neon_ball((1, .75, .15)), (1.05, 2.1, -.2), .3, (0, 0, 0))]),
     'CITRUS_COAST': dict(bg=((1, .95, .6), (.05, .6, .7), (.0, .08, .15)), name='CITRUS\nCOAST', font='lucky', pieces=[
         (lemon, (-1.6, 1.05, 0), 1.9, (0, 0, 15)), (orange, (1.6, 1.0, 0), 1.6, (0, 0, 0)), (watermelon, (0, 1.35, .4), 1.8, (0, 0, 0))]),
     'JADE_FORTUNE': dict(bg=JADE, name='JADE\nFORTUNE', font='abril', outline=(.0, .07, .03), pieces=[
