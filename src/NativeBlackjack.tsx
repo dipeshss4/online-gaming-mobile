@@ -19,6 +19,7 @@ export const supportsBlackjack = (game: Game) => game.engine?.layout === 'BLACKJ
 
 type Action = 'HIT' | 'STAND' | 'DOUBLE' | 'SPLIT';
 type HandView = { cards: string[]; total: number; soft: boolean; stake: number; doubled: boolean; split: boolean; done: boolean; result: string | null; payout: number | null };
+type Recent = { id: string; result: 'BLACKJACK' | 'WIN' | 'PUSH' | 'LOSE' | 'BUST'; totals: number[]; dealerTotal: number; multiplier: number; stake: number; payout: number };
 type View21 = { id: string; status: 'PLAYING' | 'SETTLED'; dealer: string[]; holeHidden: boolean; dealerTotal: number; hands: HandView[]; active: number;
   actions: Action[]; seq: number; stake: number; payout: number | null; balance: number | null; currency: string | null };
 
@@ -72,6 +73,7 @@ export function NativeBlackjack({ game, token, initialBalance, onClose, onSettle
   const [banner, setBanner] = useState<{ text: string; gold: boolean } | null>(null);
   /** Bumped for every new deal, so the cards of a new hand mount (and slide in) afresh. */
   const [round, setRound] = useState(0);
+  const [recent, setRecent] = useState<Recent[]>([]);
   const alive = useRef(true), lock = useRef(false), bannerId = useRef(0);
   const slam = useRef(new Animated.Value(0)).current;
   useEffect(() => {
@@ -82,10 +84,13 @@ export function NativeBlackjack({ game, token, initialBalance, onClose, onSettle
       .then(open => { if (alive.current && open) { setHand(open); setRound(r => r + 1); } })
       .catch(() => { if (alive.current) setError('Cannot check for an open hand. Reopen the game to try again.'); })
       .finally(() => { if (alive.current) setReady(true); });
+    loadRecent();
     return () => { alive.current = false; };
   }, [token]);
 
   const playing = hand?.status === 'PLAYING';
+  function loadRecent() { request<Recent[]>('/api/blackjack/recent', token).then(items => { if (alive.current) setRecent(items); }).catch(() => {}); }
+  const cardsOf = (view: View21 | null) => view ? view.dealer.length + view.hands.reduce((n, h) => n + h.cards.length, 0) : 0;
 
   async function settled(next: View21) {
     const paid = next.payout ?? 0, results = next.hands.map(h => h.result), id = ++bannerId.current;
@@ -96,6 +101,7 @@ export function NativeBlackjack({ game, token, initialBalance, onClose, onSettle
     Animated.spring(slam, { toValue: 1, friction: 4, tension: 110, useNativeDriver: true }).start();
     sound.result(next.stake > 0 ? paid / next.stake : 0);
     onSettled();
+    loadRecent();
     await new Promise(resolve => setTimeout(resolve, reduced ? 300 : 1700));
     if (alive.current && bannerId.current === id) setBanner(null);
   }
@@ -107,7 +113,10 @@ export function NativeBlackjack({ game, token, initialBalance, onClose, onSettle
       const next = await step();
       if (!alive.current) return;
       if (fresh) setRound(r => r + 1);
-      setHand(next); sound.play('tap');
+      // A flick for every card that came out of the shoe, one after another as they slide in.
+      const dealt = Math.max(1, cardsOf(next) - (fresh ? 0 : cardsOf(hand)));
+      for (let i = 0; i < dealt; i++) setTimeout(() => { if (alive.current) sound.play('card'); }, i * 280);
+      setHand(next);
       if (next.balance != null) setWallet(w => ({ ...(w ?? { currency: next.currency ?? 'USD' }), balance: next.balance!, currency: next.currency ?? w?.currency ?? 'USD' }));
       if (next.status === 'SETTLED') void settled(next);
     } catch (cause) {
@@ -160,7 +169,8 @@ export function NativeBlackjack({ game, token, initialBalance, onClose, onSettle
     {stage => {
       // Two rows of cards (dealer, then the player's hands) and the felt's line between them.
       const hands = hand?.hands.length ?? 1;
-      const width = Math.max(34, Math.min(150, (stage.height - 64) / 2 / 1.4 - 6, stage.width / (hands > 1 ? 7.5 : 5)));
+      const strip = recent.length > 0 ? 30 : 0, fit = Math.max(0, Math.floor((stage.width - 40) / 56));
+      const width = Math.max(34, Math.min(150, (stage.height - 64 - strip) / 2 / 1.4 - 6, stage.width / (hands > 1 ? 7.5 : 5)));
       const overlap = -width * .42;
       return <LinearGradient colors={['#2f9a63', '#13643c', '#073a22']} style={[b.felt, { width: stage.width - 8, height: stage.height - 6 }]}>
         <View style={b.row} accessibilityLabel="Dealer's hand">
@@ -182,6 +192,15 @@ export function NativeBlackjack({ game, token, initialBalance, onClose, onSettle
             </View>;
           })}
         </View>
+        {strip > 0 && <View style={b.recent} accessibilityLabel="Your last hands, newest first">
+          {recent.slice(0, fit).map((r, i) => {
+            const lost = r.result === 'LOSE' || r.result === 'BUST';
+            return <View key={r.id} style={[b.recentChip, r.result === 'BLACKJACK' && b.recentBj, lost && b.recentLost, i === 0 && b.recentNewest]}
+              accessibilityLabel={`${r.result.toLowerCase()}, ${r.totals.join(' and ')} against ${r.dealerTotal}`}>
+              <Text style={[b.recentText, r.result === 'BLACKJACK' && { color: '#2a1600' }, lost && { color: '#ff9aa8' }]} numberOfLines={1}>
+                {r.result === 'BLACKJACK' ? 'BJ' : r.result === 'PUSH' ? 'PUSH' : r.payout > 0 ? `${r.multiplier.toFixed(2)}×` : r.result}</Text></View>;
+          })}
+        </View>}
       </LinearGradient>;
     }}
   </GameShell>;
@@ -206,6 +225,12 @@ const b = StyleSheet.create({
   result: { position: 'absolute', top: '30%', alignSelf: 'center', color: '#ddd', fontWeight: '900', fontSize: 15, letterSpacing: 1.5, paddingHorizontal: 10, paddingVertical: 3,
     borderRadius: 8, borderWidth: 2, borderColor: '#888', backgroundColor: '#0a0a14dd', overflow: 'hidden', transform: [{ rotate: '-6deg' }] },
   resultWin: { color: '#ffe08a', borderColor: '#ffe08a' },
+  recent: { flexDirection: 'row', gap: 4, overflow: 'hidden' },
+  recentChip: { minWidth: 50, height: 24, paddingHorizontal: 6, borderRadius: 999, alignItems: 'center', justifyContent: 'center', backgroundColor: '#06140c', borderWidth: 1, borderColor: '#ffe08a66' },
+  recentBj: { backgroundColor: '#f0b52a', borderColor: '#fff3b0' },
+  recentLost: { borderColor: '#ff7a8a77', backgroundColor: '#2a0812' },
+  recentNewest: { borderWidth: 2, borderColor: '#ffe08a' },
+  recentText: { color: '#ffe08a', fontWeight: '800', fontSize: 11 },
   spot: { alignItems: 'center', justifyContent: 'center', borderWidth: 3, borderColor: '#ffe08a77', backgroundColor: '#ffffff0a' },
   spotText: { color: '#ffe08a', fontWeight: '900' },
   actions: { flex: 1, flexDirection: 'row', gap: 8, justifyContent: 'flex-end' },

@@ -158,3 +158,16 @@ for (let i = 0; i < 8; i++) { const b = buffer(.1); tone(b, 1100 + 900 * i / 7, 
 { const b = buffer(.2); tone(b, 220, 0, .14, 'sine', .08); write('slot-low', b, .6) }
 { const b = buffer(.45); [587, 740].forEach((note, i) => tone(b, note, i * .06, .32, 'sine', .1)); write('slot-win', b, .6) }
 { const b = buffer(.55); [784, 988, 1175, 1568].forEach((note, i) => tone(b, note, i * .06, .32, 'sine', .1)); write('slot-big', b, .6) }
+// Velvet 21: a card dealt, a short papery flick (soft band-passed noise) with a click on top.
+{
+  const b = buffer(.09), seed = { v: 7 }
+  const noise = () => { seed.v = (seed.v * 16807) % 2147483647; return seed.v / 1073741823.5 - 1 }
+  let low = 0, band = 0
+  for (let i = 0; i < Math.round(.07 * RATE); i++) {
+    const x = noise() * Math.pow(1 - i / (.07 * RATE), 3)
+    low += .35 * (x - low); band += .5 * ((x - low) - band)   // a crude band-pass around 2–3 kHz
+    b[i] += band * .5
+  }
+  tone(b, 1800, .01, .03, 'triangle', .03)
+  write('card', b, .55)
+}
