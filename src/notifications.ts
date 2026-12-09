@@ -105,12 +105,16 @@ export const savePreferences = (token: string, preferences: PushPreferences) => 
 export const sendTest = (token: string) => request<{ delivered: number }>('/api/push/test', token, {});
 
 /** Where a notification's tap leads, from the url the server put in it. */
-export type Destination = 'wallet' | 'inbox' | 'home';
+export type Destination = 'wallet' | 'inbox' | 'support' | 'home';
 export const destinationOf = (url?: unknown): Destination =>
-  typeof url !== 'string' ? 'home' : url.includes('wallet=open') ? 'wallet' : url.includes('inbox=open') ? 'inbox' : 'home';
+  typeof url !== 'string' ? 'home' : url.includes('wallet=open') ? 'wallet' : url.includes('inbox=open') ? 'inbox'
+    : url.includes('support=') ? 'support' : 'home';
+/** The support chat a notification is about (`/?support=<id>`), if any. */
+export const supportTicketOf = (url?: unknown): string | null =>
+  typeof url === 'string' ? /[?&]support=([0-9a-f-]{36})/i.exec(url)?.[1] ?? null : null;
 
 /** Calls {@code go} for every notification the player taps, including the one that opened the app. */
-export function onTap(go: (destination: Destination) => void) {
+export function onTap(go: (destination: Destination, url: string | null) => void) {
   if (!supported) return () => undefined;
   let seen: string | null = null;
   const handle = (response: Notifications.NotificationResponse | null) => {
@@ -118,7 +122,8 @@ export function onTap(go: (destination: Destination) => void) {
     const id = response.notification.request.identifier;
     if (id === seen) return;
     seen = id;
-    go(destinationOf(response.notification.request.content.data?.url));
+    const url = response.notification.request.content.data?.url;
+    go(destinationOf(url), typeof url === 'string' ? url : null);
   };
   void Notifications.getLastNotificationResponseAsync().then(handle).catch(() => undefined);
   const subscription = Notifications.addNotificationResponseReceivedListener(handle);
@@ -129,3 +134,8 @@ export function onTap(go: (destination: Destination) => void) {
 let inboxOpener: (() => void) | null = null;
 export const onOpenInbox = (open: (() => void) | null) => { inboxOpener = open; };
 export const openInbox = () => inboxOpener?.();
+
+/** Support opens itself on the chat a tapped notification is about (a reply from staff). */
+let supportOpener: ((ticketId: string | null) => void) | null = null;
+export const onOpenSupport = (open: ((ticketId: string | null) => void) | null) => { supportOpener = open; };
+export const openSupport = (ticketId: string | null) => supportOpener?.(ticketId);

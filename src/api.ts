@@ -146,6 +146,55 @@ function renewOnce(): Promise<string | null> {
   return renewing;
 }
 
+/** Support chat (Support.tsx). `author` is "You", a staff first name or "Support team"; null for notes like "Closed by support". */
+export type SupportTopic = 'DEPOSIT' | 'WITHDRAWAL' | 'GAME' | 'ACCOUNT' | 'OTHER';
+export type SupportStatus = 'OPEN' | 'ANSWERED' | 'CLOSED';
+export type SupportAttachment = { id: string; width: number; height: number };
+export type SupportMessage = { id: string; kind: 'PLAYER' | 'STAFF' | 'SYSTEM'; author: string | null; body: string; attachment: SupportAttachment | null; createdAt: string };
+export type SupportTicket = { id: string; number: number; topic: SupportTopic; subject: string; status: SupportStatus; createdAt: string; updatedAt: string; unread: boolean; lastMessage: string | null };
+export type SupportThread = { ticket: SupportTicket; messages: SupportMessage[] };
+export type SupportOverview = { tickets: SupportTicket[]; unread: number };
+/** A picked image: a file uri on a phone, a File in a browser (Expo web). */
+export type PickedImage = { uri: string; name: string; type: string; file?: Blob | null };
+const supportImages = new Map<string, Promise<string>>();
+export const support = {
+  mine: (token: string) => request<SupportOverview>('/api/support/tickets', token),
+  open: (token: string, chat: { topic: SupportTopic; message: string; attachmentId?: string | null }) => request<SupportThread>('/api/support/tickets', token, chat),
+  thread: (token: string, id: string) => request<SupportThread>(`/api/support/tickets/${id}`, token),
+  reply: (token: string, id: string, message: { body: string; attachmentId?: string | null }) => request<SupportThread>(`/api/support/tickets/${id}/messages`, token, message),
+  close: (token: string, id: string) => request<SupportThread>(`/api/support/tickets/${id}/close`, token, {}),
+  /** Uploaded on its own; the next message carries it. */
+  upload: (token: string, image: PickedImage) => {
+    const form = new FormData();
+    if (image.file) form.append('file', image.file, image.name);
+    // React Native reads the file from the uri itself.
+    else form.append('file', { uri: image.uri, name: image.name, type: image.type } as unknown as Blob);
+    return request<SupportAttachment>('/api/support/attachments', token, form);
+  },
+  /**
+   * A chat screenshot as a data: uri for <Image>. The image needs the session's token, and Android's Image drops
+   * custom headers (the server then answers 401), so it is fetched here and kept for the rest of the session.
+   */
+  image: (token: string, id: string): Promise<string> => {
+    const cached = supportImages.get(id);
+    if (cached) return cached;
+    const loading = (async () => {
+      const response = await fetch(`${API_URL}/api/support/attachments/${id}`, { headers: { ...STORE_HEADER, Authorization: `Bearer ${live ?? token}` } });
+      if (!response.ok) throw new Error(`The screenshot could not be loaded (${response.status}).`);
+      const blob = await response.blob();
+      return await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => typeof reader.result === 'string' ? resolve(reader.result) : reject(new Error('The screenshot could not be read.'));
+        reader.onerror = () => reject(new Error('The screenshot could not be read.'));
+        reader.readAsDataURL(blob);
+      });
+    })();
+    supportImages.set(id, loading);
+    loading.catch(() => supportImages.delete(id));   // a failed load is tried again next time
+    return loading;
+  },
+};
+
 export async function request<T>(path: string, token?: string | null, body?: unknown, method?: 'POST' | 'PUT'): Promise<T> {
   try {
     return await send<T>(path, token, body, method);
@@ -160,6 +209,7 @@ export async function request<T>(path: string, token?: string | null, body?: unk
 
 async function send<T>(path: string, token?: string | null, body?: unknown, method?: 'POST' | 'PUT'): Promise<T> {
   if (!__DEV__ && !API_URL.startsWith('https://')) throw new Error('Release builds require an HTTPS API URL.');
+  if (typeof FormData !== 'undefined' && body instanceof FormData) return await upload<T>(path, token, body);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 15000);
   try {
@@ -179,6 +229,33 @@ async function send<T>(path: string, token?: string | null, body?: unknown, meth
     throw new Error('Cannot reach the server. Check your connection and mobile API URL.');
   } finally { clearTimeout(timer); }
 }
+/**
+ * A multipart upload (a support screenshot). Sent with XMLHttpRequest, not fetch: the app's fetch is expo/fetch, which
+ * refuses React Native's `{ uri, name, type }` file parts ("Unsupported FormDataPart implementation"), while React
+ * Native's own networking streams the file from its uri. The request sets its own multipart Content-Type.
+ */
+function upload<T>(path: string, token: string | null | undefined, form: FormData): Promise<T> {
+  const bearer = token ? live ?? token : null;
+  return new Promise<T>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', `${API_URL}${path}`);
+    xhr.timeout = 60000;   // a photo on a slow connection takes longer than a JSON call
+    xhr.setRequestHeader('Accept', 'application/json');
+    for (const [name, value] of Object.entries(STORE_HEADER)) xhr.setRequestHeader(name, value);
+    if (bearer) xhr.setRequestHeader('Authorization', `Bearer ${bearer}`);
+    const offline = () => reject(new Error('Cannot reach the server. Check your connection and mobile API URL.'));
+    xhr.onerror = offline;
+    xhr.ontimeout = offline;
+    xhr.onload = () => {
+      let data: { message?: string } | null = null;
+      try { data = xhr.responseText ? JSON.parse(xhr.responseText) : null; } catch { data = null; }
+      if (xhr.status >= 200 && xhr.status < 300) resolve(data as T);
+      else reject(new ApiError(data?.message || `Request failed (${xhr.status})`, xhr.status));
+    };
+    xhr.send(form);
+  });
+}
+
 /** Announcements from the platform or the player's store (Admin → Players → Messages). */
 export type InboxMessage = { id: string; title: string; body: string; createdAt: string; read: boolean };
 export type Inbox = { messages: InboxMessage[]; unread: number };

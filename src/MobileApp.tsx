@@ -19,6 +19,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { LobbySkeleton } from './Skeleton';
 import { sound, Scene } from './sound';
 import { InboxButton, PromoPopup, SoundToggle } from './Popups';
+import { SupportButton } from './Support';
 import { NotificationSettings, PushPrompt } from './PushUI';
 import { DailyWheelButton } from './DailyWheel';
 import { VipChip } from './Vip';
@@ -136,10 +137,14 @@ function Main() {
   /** Signs this phone out. The phone forgets the session even if the server cannot be reached, so Log out always works. */
   // Live notifications: keep this phone registered while signed in, and route a tapped one to where it points.
   useEffect(() => { if (token) void push.refresh(token); }, [token]);
-  useEffect(() => push.onTap(destination => {
+  useEffect(() => push.onTap((destination, url) => {
     setSelected(null);
     if (destination === 'wallet') setTab('Wallet');
-    else { setTab('Discover'); if (destination === 'inbox') setTimeout(() => push.openInbox(), 400); }
+    else {
+      setTab('Discover');
+      if (destination === 'inbox') setTimeout(() => push.openInbox(), 400);
+      if (destination === 'support') setTimeout(() => push.openSupport(push.supportTicketOf(url)), 400);
+    }
   }), []);
   async function logout() {
     setBusy(true); setError('');
@@ -189,7 +194,7 @@ function Main() {
       {games.length > 0 && <PromoPopup promo={site.content.promo} email={identity.email} games={games} onPlay={openGame}/>}
       {games.length > 0 && !!token && <PushPrompt token={token} />}
     </> : <>
-      <View style={[s.header,landscape&&{paddingVertical:7}]}><Brand site={site}/><View style={{flexDirection:'row',alignItems:'center'}}><SoundToggle/><InboxButton token={token}/></View><Tap haptic="select" accessibilityLabel="Open wallet" onPress={()=>setTab('Wallet')} style={s.pill}><Text style={s.small}>{site.content.brand.creditsLabel}</Text><Text style={s.accent}>{balance ? `${money(balance.balance)} ${balance.currency}` : 'Wallet —'}</Text></Tap></View>
+      <View style={[s.header,landscape&&{paddingVertical:7}]}><Brand site={site}/><View style={{flexDirection:'row',alignItems:'center'}}><SoundToggle/><SupportButton token={token}/><InboxButton token={token}/></View><Tap haptic="select" accessibilityLabel="Open wallet" onPress={()=>setTab('Wallet')} style={s.pill}><Text style={s.small}>{site.content.brand.creditsLabel}</Text><Text style={s.accent}>{balance ? `${money(balance.balance)} ${balance.currency}` : 'Wallet —'}</Text></Tap></View>
       <View style={{flex:1,flexDirection:landscape?'row-reverse':'column'}}><ScrollView style={{flex:1}} key={tab} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled" refreshControl={<RefreshControl refreshing={busy} onRefresh={load} tintColor="#efd49b" />}>
         {!!error && <View style={s.card}><Text accessibilityRole="alert" style={s.error}>{error}</Text><Button title="Retry" onPress={load} disabled={busy} /></View>}
         {tab === 'Discover' && <>{!!token && <FloorTotals floor={floor} currency={balance?.currency || 'USD'} />}{!!token && <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}><VipChip token={token} />{games.length > 0 && <DailyWheelButton token={token} games={games} onPlay={openGame} />}</View>}{!games.length && busy ? <LobbySkeleton landscape={landscape}/> : <WebLobby site={site} games={games} onPlay={openGame}/>}{!!identity && games.length > 0 && <PromoPopup promo={site.content.promo} email={identity.email} games={games} onPlay={openGame}/>}{!!token && games.length > 0 && <PushPrompt token={token} />}{!!token && <FloorBoards floor={floor} />}{!landscape&&<Button title="＋ Load funds · Stripe test" onPress={()=>setTab('Wallet')}/>}</>}

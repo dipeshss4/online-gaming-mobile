@@ -5,6 +5,7 @@ import * as SecureStore from 'expo-secure-store';
 import { API_URL, Balance, Game } from './api';
 import type { FloorState } from './FloorNow';
 import { InboxButton, SoundToggle } from './Popups';
+import { SupportButton } from './Support';
 import { Tap } from './Tap';
 import { c, useReducedMotion } from './theme';
 import { artOf, CASINO, TILE_RATIO, tileOf } from './casinoArt';
@@ -235,7 +236,7 @@ export function VaultLobby({ site, games, balance, playerId, token, floor, loadi
         <Text style={v.brandText} numberOfLines={1}>{logo ? site.platformName.toUpperCase() : <>LOOT<Text style={{ color: c.gold }}>777X</Text></>}</Text>
       </View>
       <View style={v.icons}>
-        <SoundToggle /><InboxButton token={token} />
+        <SoundToggle /><SupportButton token={token} /><InboxButton token={token} />
         <Tap haptic="select" accessibilityLabel="Game history" onPress={onHistory} style={v.icon}><Text style={v.iconText}>◷</Text></Tap>
         <Tap haptic="select" accessibilityLabel="Account" onPress={onAccount} style={v.icon}><Text style={v.iconText}>⚙</Text></Tap>
       </View>

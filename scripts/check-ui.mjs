@@ -29,6 +29,16 @@ const now = new Date().toISOString()
 // screens the layout checks look at.
 const site = { platformName: 'Online Game', supportEmail: 'support@example.com', currency: 'USD', registrationEnabled: true, maintenanceMode: false, content: { ...defaults, promo: { ...(defaults.promo || {}), enabled: false } } }
 const promoOn = { enabled: true, imageId: '', title: 'WELCOME', intro: 'Your lucky floor is open', amount: '$20', amountLabel: 'BONUS', body: 'Spin the reels, chase the multiplier, and find the game that feels lucky tonight.', gameCode: 'HOT_7S', gameLine: "Let's try {game} first!", button: 'Play now' }
+// Support chat (Support.tsx): one chat staff answered, with a screenshot on each side.
+const supportTicket = { id: 's1', number: 1001, topic: 'DEPOSIT', subject: 'My deposit of 50 has not arrived', status: 'ANSWERED', createdAt: now, updatedAt: now, unread: true,
+  lastMessage: 'Thanks, could you send the bank statement line too?' }
+const supportThreadView = { ticket: supportTicket, messages: [
+  { id: 'sm1', kind: 'PLAYER', author: 'You', body: 'My deposit of 50 has not arrived. Here is the receipt.', attachment: { id: 'sa1', width: 360, height: 640 }, createdAt: now },
+  { id: 'sm2', kind: 'STAFF', author: 'Maya', body: 'Thanks, could you send the bank statement line too?', attachment: null, createdAt: now },
+] }
+// A 1×1 PNG: the screenshot is only there to be fetched with the token and drawn.
+const supportPng = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
+const supportImageAuth = []
 let inboxView = { unread: 0, messages: [{ id: 'm0', title: 'Welcome to the floor', body: 'Thanks for joining.', createdAt: now, read: true }] }
 const inboxReads = []
 const identity = { userId: 'u1', email: 'player@example.com', role: 'USER', permissions: [] }
@@ -231,6 +241,9 @@ await page.route('**/api/**', async route => {
   if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers })
   if (path === '/api/site') return json(site)
   if (path === '/api/inbox') return json(inboxView)
+  if (path === '/api/support/tickets') return json({ tickets: [supportTicket], unread: supportTicket.unread ? 1 : 0 })
+  if (path === '/api/support/tickets/s1') { supportTicket.unread = false; return json(supportThreadView) }
+  if (path.startsWith('/api/support/attachments/')) { supportImageAuth.push(route.request().headers()['authorization'] || ''); return route.fulfill({ body: supportPng, contentType: 'image/png', headers }) }
   if (path === '/api/daily-wheel') return json({ enabled: wheelOn, available: wheelOn && !wheelSpun, nextAt: wheelResult.nextAt, gameCode: 'HOT_7S', gameName: 'Hot 7s', stake: 0.1, expiresInDays: 7,
     segments: [{ spins: 3, weight: 50, chance: 50 }, { spins: 5, weight: 30, chance: 30 }, { spins: 10, weight: 15, chance: 15 }, { spins: 25, weight: 5, chance: 5 }], today: wheelSpun ? wheelResult : null })
   if (path === '/api/daily-wheel/spin') {
@@ -1543,6 +1556,24 @@ await audit('16-new-message')
 await page.getByText('Got it', { exact: true }).click()
 await page.waitForTimeout(600)
 if (!inboxReads.some(path => path.endsWith('/m1/read'))) findings.push('new-message: "Got it" did not mark the message read')
+// Help & support: the header button shows the unread reply; the chat list and the conversation fit a phone.
+const helpButton = page.getByRole('button', { name: 'Support, 1 new reply' }).first()
+if (!await helpButton.waitFor({ timeout: 10000 }).then(() => true).catch(() => false)) findings.push('support: the header has no Help button counting the unread reply')
+else {
+  await helpButton.click()
+  await page.getByText('Help & support', { exact: true }).waitFor({ timeout: 10000 })
+  await page.waitForTimeout(500)
+  await audit('17-support-list')
+  await page.getByText('My deposit of 50 has not arrived', { exact: true }).first().click()
+  await page.getByText('Thanks, could you send the bank statement line too?').last().waitFor({ timeout: 10000 })
+  await page.getByLabel('Screenshot').first().waitFor({ timeout: 10000 }).catch(() => findings.push('support: the screenshot in the chat was not drawn'))
+  await page.waitForTimeout(500)
+  await audit('17b-support-chat')
+  if (!supportImageAuth.some(value => value.startsWith('Bearer '))) findings.push('support: the screenshot was requested without the bearer token')
+  await page.getByRole('button', { name: 'Close', exact: true }).last().click()
+  await page.waitForTimeout(500)
+  console.log('## support chat  (Help button with unread count, chat list, conversation with a screenshot)')
+}
 await page.getByRole('button', { name: /^Inbox/ }).first().click()
 await page.getByText('Welcome to the floor').waitFor({ timeout: 10000 })
 await page.waitForTimeout(500)
@@ -1571,5 +1602,5 @@ if (findings.length) {
   console.error('\nFAIL\n' + findings.map(line => '  ' + line).join('\n'))
   process.exitCode = 1
 } else {
-  console.log(`\nPASS: sign-in, lobby, slots, wallet, withdraw, history, landscape (lobby, wallet, game), the Dragon Tide fish table, the video slot with free spins, the lobby's categories, keno, Devil Heart's locking respin and jackpot, welcome offer, new message, inbox, sound switch and log out fit a phone. Screenshots in ${OUT}/.`)
+  console.log(`\nPASS: sign-in, lobby, support chat, slots, wallet, withdraw, history, landscape (lobby, wallet, game), the Dragon Tide fish table, the video slot with free spins, the lobby's categories, keno, Devil Heart's locking respin and jackpot, welcome offer, new message, inbox, sound switch and log out fit a phone. Screenshots in ${OUT}/.`)
 }
