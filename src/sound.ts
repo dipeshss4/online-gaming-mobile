@@ -2,14 +2,14 @@ import { AppState, Platform } from 'react-native';
 import { useEffect, useState } from 'react';
 import * as SecureStore from 'expo-secure-store';
 import { AudioPlayer, createAudioPlayer, setAudioModeAsync } from 'expo-audio';
-import { GAME_SOUNDS } from './gameSounds';
+import { GAME_SOUNDS, SCENE_MUSIC } from './gameSounds';
 
 /**
- * The app's sound: the website's casino sounds (scripts/make-sounds.mjs renders them), with music per scene and
- * effects for spins, reels, wins and messages. The same settings as the website decide it — Admin → Site content
+ * The app's sound: recorded effects and music from free libraries (scripts/make-library-sounds.py builds them;
+ * assets/sounds/CREDITS.md lists every source), with music per scene and effects for spins, reels, wins and messages. The same settings as the website decide it — Admin → Site content
  * → Sound for the lobby and master volume, Admin → Games → Gameplay & sound for each game — and the player's
- * own switch wins over both. Each game also has a sound of its own (scripts/make-game-sounds.mjs): its music, a
- * sting as it opens and its win jingle; a game without one plays its scene's music.
+ * own switch wins over both. Each game also has a sound of its own (src/gameSounds.ts): its music, a sting as it
+ * opens and its win jingle; a game without one plays its scene's music.
  */
 export type Scene = 'lobby' | 'slots' | 'roulette' | 'crash' | 'fish';
 export type SiteSound = { lobbyMusic: boolean; introSound: boolean; masterVolume: number };
@@ -34,11 +34,7 @@ const EFFECTS: Record<Effect, number> = {
   'peg-7': require('../assets/sounds/peg-7.wav'), 'peg-8': require('../assets/sounds/peg-8.wav'),
   card: require('../assets/sounds/card.wav'), 'slot-low': require('../assets/sounds/slot-low.wav'), 'slot-win': require('../assets/sounds/slot-win.wav'), 'slot-big': require('../assets/sounds/slot-big.wav'),
 };
-const MUSIC: Record<Scene, number> = {
-  lobby: require('../assets/sounds/music-lobby.wav'), slots: require('../assets/sounds/music-slots.wav'),
-  roulette: require('../assets/sounds/music-roulette.wav'), crash: require('../assets/sounds/music-crash.wav'),
-  fish: require('../assets/sounds/music-fish.wav'),
-};
+const MUSIC: Record<Scene, number> = SCENE_MUSIC;
 const FULL: GameSound = { enabled: true, music: true, effects: true, musicVolume: 70, effectsVolume: 80 };
 const KEY = 'loot777x-sound';
 

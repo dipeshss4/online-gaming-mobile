@@ -47,3 +47,6 @@ yarn-error.*
 /ui-shots/
 /build-result.json
 /*.apk
+
+# Downloads for scripts/make-library-sounds.py
+scripts/.sound-cache/
