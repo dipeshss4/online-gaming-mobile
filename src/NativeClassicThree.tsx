@@ -49,6 +49,9 @@ const LOOKS: Record<string, { frame: [string, string, string]; board: [string, s
   TEN_X_TRIPLE: { frame: ['#9ae8ff', '#6a1fd1', '#1a0638'], board: ['#2a0c4a', '#0e0420'], idle: 'THREE 10X WILDS PAY THE GRAND JACKPOT' },
   PIAZZA_7S: { frame: ['#ffffff', '#0f8a3a', '#b0101e'], board: ['#f4f1ea', '#c9c4b8'], idle: 'GREEN, WHITE AND RED PAYS 2,500X' },
 };
+/** Each line's own colour, on its number tags and its stroke. */
+const LINE_COLORS = ['#ffd23f', '#3ae0ff', '#ff6ad5', '#7dff6a', '#ff9a3a'];
+const lineColor = (index: number) => LINE_COLORS[index % LINE_COLORS.length];
 const cash = (n: number) => n.toFixed(2);
 const wildOf = (cell: string) => { const m = /^WILD(\d+)$/.exec(cell); return m ? Number(m[1]) : 0; };
 const fits = (token: string, cell: string) => token.split('|').includes(cell) || (wildOf(cell) > 0 && !token.includes('JACKPOT') && !token.includes('BLANK'));
@@ -108,6 +111,8 @@ export function NativeClassicThree({ game, token, userId, initialBalance, onClos
     run.start(); return () => run.stop();
   }, [rolling, teasing, reduced, roll]);
   const play = usePace(game), wait = play.pace.wait;
+  // The operator's reel timing (Admin → Games → Gameplay), as on the website.
+  const spinMs = game.settings?.pacing?.spinMs ?? 900, reelStopMs = game.settings?.pacing?.reelStopMs ?? 250;
   async function show(text: string, ms: number) {
     setBanner(text); slam.setValue(0);
     Animated.spring(slam, { toValue: 1, friction: 4, tension: 110, useNativeDriver: true }).start();
@@ -135,8 +140,8 @@ export function NativeClassicThree({ game, token, userId, initialBalance, onClos
         setWins([]); setShown(null); setScattersLit(false);
         if (!first) { setStopped(0); if (multipliers.length) setRolling(true); sound.play('spin'); }
         setScreen(cells);
-        await wait(first ? 650 : 450);
-        for (let reel = 1; reel <= REELS; reel++) { if (!alive.current) return false; setStopped(reel); sound.play('reel-land'); await wait(first ? 220 : 150); }
+        await wait(first ? spinMs : Math.min(spinMs, 900));
+        for (let reel = 1; reel <= REELS; reel++) { if (!alive.current) return false; setStopped(reel); sound.play('reel-land'); await wait(reelStopMs); }
         const found: LineWin[] = lines.map((line, index) => ({ index, cells: line, hit: linePay(line.map(cell => cells[cell]), paytable) }))
           .filter(f => f.hit).map(f => ({ index: f.index, cells: f.cells, pays: f.hit!.pays * factor, label: f.hit!.entry.label, jackpot: f.hit!.jackpot }));
         if (multipliers.length) {
@@ -169,8 +174,8 @@ export function NativeClassicThree({ game, token, userId, initialBalance, onClos
         setFree(null); await show(`${look.freeName ?? 'FREE SPINS'} COMPLETE`, 1500);
       }
       if (anyJackpot) { sound.play('bigwin'); await show('JACKPOT!', 2200); }
-      else if (data.multiplier >= 25) { sound.play('bigwin'); await show('MEGA WIN', 2000); }
-      else if (data.multiplier >= 3) { sound.play('bigwin'); await show('BIG WIN', 1500); }
+      // From 10x the BigWin show celebrates it (below); a smaller good win gets a banner.
+      else if (data.multiplier >= 3 && data.multiplier < 10) { sound.play('bigwin'); await show('NICE WIN', 1500); }
       if (!alive.current) return;
       setMeter(data.payout); setWallet(current => current ? { ...current, balance: data.balance, currency: data.currency } : current);
       setStatus(data.payout > 0 ? `WIN ${cash(data.payout)}` : look.idle);
@@ -200,8 +205,8 @@ export function NativeClassicThree({ game, token, userId, initialBalance, onClos
     spin={{ busy, label: pending ? 'RECOVER' : 'SPIN', accessibilityLabel: pending ? 'Recover bet' : 'Spin', onPress: spin, disabled: busy || !ready || (!!pending && pending.gameCode !== game.code) }}
     overlay={<>
       {free && <View pointerEvents="none" style={[k.freeBadge, { borderColor: look.frame[0] }]}><Text style={k.freeText}>FREE SPIN</Text><Text style={k.freeCount}>{free.spin} / {free.of}</Text><Text style={k.freeText}>{look.freeLabel ?? (freeMultiplier > 1 ? `WINS ×${freeMultiplier}` : 'WILD REEL')}</Text></View>}
-      {banner && <Animated.View pointerEvents="none" style={[k.banner, (banner === 'MEGA WIN' || banner === 'JACKPOT!') && k.mega, { borderColor: look.frame[0], transform: [{ scale: slam.interpolate({ inputRange: [0, 1], outputRange: [2.4, 1] }) }], opacity: slam }]}>
-        <Text style={[k.bannerText, (banner === 'MEGA WIN' || banner === 'JACKPOT!') && { fontSize: 58 }]}>{banner}</Text></Animated.View>}
+      {banner && <Animated.View pointerEvents="none" style={[k.banner, banner === 'JACKPOT!' && k.mega, { borderColor: look.frame[0], transform: [{ scale: slam.interpolate({ inputRange: [0, 1], outputRange: [2.4, 1] }) }], opacity: slam }]}>
+        <Text style={[k.bannerText, banner === 'JACKPOT!' && { fontSize: 58 }]}>{banner}</Text></Animated.View>}
       <WinCelebration win={win} /><BigWin win={win} />
     </>}
     info={<>
@@ -213,12 +218,12 @@ export function NativeClassicThree({ game, token, userId, initialBalance, onClos
       <Rules rules={engine?.rules} />
     </>}>
     {stage => {
-      const side = multipliers.length ? 1.25 : 0, panel = look.boards === 'left', boardWidth = panel ? Math.min(180, stage.width * .22) : look.boards ? Math.min(130, stage.width * .16) : 0;
+      const tags = lines.length > 1 && !look.boards, side = multipliers.length ? 1.25 : 0, panel = look.boards === 'left', boardWidth = panel ? Math.min(180, stage.width * .22) : look.boards ? Math.min(130, stage.width * .16) : 0;
       // Six boards a side share the stage's height.
       const boardHeight = Math.max(30, Math.min(52, Math.floor((stage.height - 8 - 5 * 5) / 6)));
       // One panel holds every pay, a row each, sharing the stage's height.
       const panelRow = Math.max(20, Math.min(32, Math.floor((stage.height - 20) / 12)));
-      const cell = Math.max(44, Math.floor(Math.min((stage.height - 30) / ROWS, (stage.width - 60 - boardWidth * (panel ? 1 : 2)) / ((REELS + side) * 1.2))));
+      const cell = Math.max(44, Math.floor(Math.min((stage.height - 30) / ROWS, (stage.width - 60 - (tags ? 60 : 0) - boardWidth * (panel ? 1 : 2)) / ((REELS + side) * 1.2))));
       const width = cell * 1.25;
       // The boards: the coin bonus and the top pays down the left, the rest down the right; the winning one lights up.
       const rows = paytable.filter(row => !wildOnly(row)), half = panel ? rows.length : Math.ceil((rows.length + 1) / 2) - 1;
@@ -232,8 +237,14 @@ export function NativeClassicThree({ game, token, userId, initialBalance, onClos
         <Text style={k.boardPay} numberOfLines={1} adjustsFontSizeToFit>{amount}</Text></View>;
       const boardOf = (row: Entry) => { const any = row.pattern[0]?.includes('|');
         return boardRow(row.label, row.pattern.map((token, i) => { const options = token.split('|'); return options[any ? i % options.length : 0]; }), !!any, cash(row.multiplier * perLine), showingLabel === row.label); };
+      // The line numbers down both sides of the reels, each lit while its line is paying. The boards take their place.
+      const numbers = tags && <View style={{ height: cell * ROWS, justifyContent: 'space-around' }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        {lines.map((_, index) => { const on = drawn.some(line => line.index === index), color = lineColor(index);
+          return <View key={index} style={[k.number, { borderColor: color }, on && { backgroundColor: color, transform: [{ scale: 1.25 }] }]}><Text style={[k.numberText, { color: on ? '#100418' : color }]}>{index + 1}</Text></View>; })}
+      </View>;
       return <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
         {look.boards && <View style={panel ? [k.panel, { width: boardWidth }] : k.boards}>{!!engine?.art?.freeSpins && boardRow('bonus', ['SCATTER', 'SCATTER', 'SCATTER'], false, 'BONUS', scattersLit)}{rows.slice(0, half).map(boardOf)}</View>}
+        {numbers}
         <MarqueeFrame colors={look.frame} bulb="#fff3c0" excited={wins.length > 0} reduced={reduced}>
           <LinearGradient colors={look.board} style={k.cabinet}>
             <View style={k.reels}>{Array.from({ length: REELS }, (_, reel) => <SpinReel key={reel} index={reel} size={cell} width={width} reduced={reduced}
@@ -243,11 +254,12 @@ export function NativeClassicThree({ game, token, userId, initialBalance, onClos
               style={look.reel ? { backgroundColor: look.reel } : undefined}
               render={(symbol, size) => symbolArt(symbol, size)} />)}
               <Paylines geometry={{ left: 0, top: 0, width, height: cell, gap: 4 }}
-                lines={drawn.map(line => ({ color: c.gold, label: shown !== null ? lineLabel : undefined, cells: line.cells.map(index => [index % REELS, Math.floor(index / REELS)] as [number, number]) }))} />
+                lines={drawn.map(line => ({ color: lineColor(line.index), label: shown !== null ? lineLabel : undefined, cells: line.cells.map(index => [index % REELS, Math.floor(index / REELS)] as [number, number]) }))} />
               {look.slice && !reduced && [...lit].map(index => <FruitSlice key={`${shown}-${index}`} left={(index % REELS) * (width + 4)} top={Math.floor(index / REELS) * cell} width={width} height={cell} delay={(index % REELS) * 300 + 250} />)}
             </View>
           </LinearGradient>
         </MarqueeFrame>
+        {numbers}
         {multipliers.length > 0 && <LinearGradient colors={[look.frame[1], look.frame[2]]} style={[k.multiplier, { width: cell * 1.3, height: cell * ROWS + 24, borderColor: !busy && multiplier > 1 ? c.gold : look.frame[0] }]}
           accessible accessibilityLabel={`Multiplier ${multiplier} times`}>
           <Text style={k.multiplierLabel} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={.6}>MULTIPLIER</Text>
@@ -286,6 +298,8 @@ const k = StyleSheet.create({
   panelRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6, paddingHorizontal: 6, borderRadius: 6, borderWidth: 1, borderColor: 'transparent' },
   panelHit: { borderColor: '#ffe066', backgroundColor: '#ffd84a33' },
   panelPay: { color: '#fff6d0', fontSize: 12, fontWeight: '900', fontVariant: ['tabular-nums'], flexShrink: 1 },
+  number: { width: 22, height: 22, borderRadius: 7, borderWidth: 1.5, backgroundColor: '#0a0418cc', alignItems: 'center', justifyContent: 'center' },
+  numberText: { fontSize: 11, fontWeight: '900' },
   cabinet: { overflow: 'hidden', padding: 6, borderRadius: 10 },
   reels: { flexDirection: 'row', gap: 4, justifyContent: 'center', alignSelf: 'center' },
   special: { flexDirection: 'row', alignItems: 'center', gap: 10 },
