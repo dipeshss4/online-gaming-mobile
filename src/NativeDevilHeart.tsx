@@ -26,10 +26,11 @@ const LINES = [[1, 1, 1], [0, 0, 0], [2, 2, 2], [0, 1, 2], [2, 1, 0]];
 const LINE_COLORS = ['#ffd23f', '#ff3cac', '#22e1ff', '#2ee57a', '#ff7a1a'];
 const PAYS: Record<string, number> = { SEVEN: 12, BAR3: 7, BAR2: 5, BAR1: 3 };
 const WILDS = ['WILD', 'X2'];
-const IDLE = ['BAR2', 'SEVEN', 'BAR3', 'BAR1', 'SEVEN', 'BAR2', 'SEVEN', 'BAR3', 'BAR1'];
-const BLUR = ['SEVEN', 'BAR3', 'WILD', 'BAR1', 'JACKPOT', 'BAR2', 'X2', 'SEVEN'];
+/** The reels before the first spin: stops the reels really have (a blank between symbols), paying nothing. */
+const IDLE = ['SEVEN', 'BAR3', 'BAR1', 'BLANK', 'BLANK', 'BLANK', 'BAR3', 'BAR2', 'JACKPOT'];
+/** Each reel's strip as the engine's: a blank between symbols, 2X on the middle reel and WILD on the others. */
+const STRIPS = ['WILD', 'X2', 'WILD'].map(wild => ['SEVEN', 'BLANK', 'BAR3', 'BLANK', 'BAR1', 'BLANK', 'JACKPOT', 'BLANK', 'BAR2', 'BLANK', wild]);
 const cash = (n: number) => n.toFixed(2);
-const pause = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
 function linePay(symbols: string[]) {
   if (symbols.every(x => x === 'JACKPOT')) return 0;
@@ -39,6 +40,8 @@ function linePay(symbols: string[]) {
   return (new Set(rest).size === 1 ? PAYS[rest[0]] : rest.every(x => x.startsWith('BAR')) ? 1 : 0) * 2 ** doubles;
 }
 const cellsOf = (line: number) => LINES[line].map((row, reel) => row * 3 + reel);
+/** Whether two JACKPOTs are down on a line, so that one on the last reel would win it. */
+const jackpotOpen = (screen: string[]) => LINES.some((_, line) => cellsOf(line).slice(0, 2).every(cell => screen[cell] === 'JACKPOT'));
 /** The lines that paid on a screen (three JACKPOTs count: they won the jackpot). */
 function winningLines(screen: string[]) {
   return LINES.map((_, line) => line).filter(line => {
@@ -68,6 +71,7 @@ export function NativeDevilHeart({ game, token, userId, initialBalance, onClose,
   const [lines, setLines] = useState<number[]>([]), [showing, setShowing] = useState<number | null>(null);
   const [status, setStatus] = useState('PLACE YOUR BET'), [jackpot, setJackpot] = useState<number | null>(null);
   const [meter, setMeter] = useState(0), [win, setWin] = useState<Win | null>(null);
+  const [tease, setTease] = useState(false), [lineBet, setLineBet] = useState(0);
   const alive = useRef(true), lock = useRef(false), fast = useRef(false);
   useEffect(() => {
     alive.current = true;
@@ -77,6 +81,8 @@ export function NativeDevilHeart({ game, token, userId, initialBalance, onClose,
   }, [userId]);
   // The show's pauses follow the player's TURBO and STOP (src/playControls.ts).
   const play = usePace(game), wait = play.pace.wait;
+  // The operator's reel timing (Admin → Games → Gameplay), as on the website.
+  const spinMs = game.settings?.pacing?.spinMs ?? 900, reelStopMs = game.settings?.pacing?.reelStopMs ?? 250;
 
   async function land(next: string[], reels: number[], spinMs: number) {
     setLines([]); setShowing(null);
@@ -84,22 +90,31 @@ export function NativeDevilHeart({ game, token, userId, initialBalance, onClose,
     await wait(spinMs);
     for (const reel of reels) {
       if (!alive.current) return;
+      if (reel === 2 && jackpotOpen(next)) {
+        setTease(true); setStatus('ONE MORE JACKPOT ON THE LINE WINS IT'); sound.play('tease'); await wait(1200); setTease(false); setStatus('GOOD LUCK!');
+        if (!alive.current) return;
+      }
       setScreen(previous => previous.map((symbol, cell) => cell % 3 === reel ? next[cell] : symbol));
       setSpinning(previous => previous.map((value, index) => index === reel ? false : value));
-      sound.play('reel-land'); await wait(220);
+      sound.play('reel-land'); await wait(reelStopMs);
     }
   }
-  async function showLines(found: number[]) {
+  /** Lights each winning line in turn, the best first, with what it paid. */
+  async function showLines(found: number[], screenNow: string[], perLine: number) {
     if (!found.length) return;
-    setLines(found); feel('select');
-    for (const line of found) { if (!alive.current) return; setShowing(line); await wait(600); }
+    const paysOf = (line: number) => linePay(cellsOf(line).map(cell => screenNow[cell])) * perLine;
+    setLines(found); feel('select'); setMeter(value => value + found.reduce((sum, line) => sum + paysOf(line), 0));
+    for (const line of [...found].sort((a, b) => paysOf(b) - paysOf(a))) {
+      if (!alive.current) return;
+      setShowing(line); setStatus(paysOf(line) ? `LINE ${line + 1} · ${cash(paysOf(line))}` : 'JACKPOT LINE!'); await wait(800);
+    }
     setShowing(null);
   }
 
   async function spin() {
     if (lock.current || !ready || (pending && pending.gameCode !== game.code)) return;
     if (!pending && wallet && stake > wallet.balance) { setError('Insufficient available balance.'); return; }
-    lock.current = true; play.pace.begin(); setBusy(true); setError(''); setWin(null); setMeter(0); setJackpot(null); setLocked([false, false, false]); setStatus('GOOD LUCK!');
+    lock.current = true; play.pace.begin(); setBusy(true); setError(''); setWin(null); setMeter(0); setJackpot(null); setLines([]); setShowing(null); setLocked([false, false, false]); setStatus('GOOD LUCK!');
     let submitted = false;
     try {
       const bet = pending || { gameCode: game.code, requestId: randomUUID(), stake };
@@ -111,25 +126,27 @@ export function NativeDevilHeart({ game, token, userId, initialBalance, onClose,
       await clearPending(userId); setPending(null);
       if (!alive.current) return;
       const base = cells.slice(0, 9), respin = cells.length === 18 ? cells.slice(9) : null;
-      await land(base, [0, 1, 2], 650);
-      await showLines(winningLines(base));
+      setLineBet(data.stake / 5);
+      await land(base, [0, 1, 2], spinMs);
+      await showLines(winningLines(base), base, data.stake / 5);
       const celebrate = async (screenNow: string[]) => {
         if (!LINES.some((_, line) => cellsOf(line).every(cell => screenNow[cell] === 'JACKPOT')) || !jackpots.length) return;
-        const prize = jackpots.shift()!; setJackpot(prize); feel('win'); sound.result(prize); await wait(2000); setJackpot(null);
+        const prize = jackpots.shift()!; setLines(LINES.map((_, line) => line).filter(line => cellsOf(line).every(cell => screenNow[cell] === 'JACKPOT'))); setShowing(null);
+        setStatus(`JACKPOT ${prize}× · ${cash(prize * data.stake)}`); setJackpot(prize); setMeter(value => value + prize * data.stake); feel('win'); sound.result(prize); await wait(2000); setJackpot(null);
       };
       await celebrate(base);
       if (respin && alive.current) {
         const hold = lockedReels(base);
         setLocked(hold); setStatus('WILD LOCKED · FREE RESPIN!'); feel('heavy'); await wait(1000);
         sound.play('spin');
-        await land(respin, [0, 1, 2].filter(reel => !hold[reel]), 400);
-        await showLines(winningLines(respin));
+        await land(respin, [0, 1, 2].filter(reel => !hold[reel]), spinMs / 2);
+        await showLines(winningLines(respin), respin, data.stake / 5);
         await celebrate(respin);
       }
       if (!alive.current) return;
       setLines(winningLines(respin ?? base)); setMeter(data.payout);
       setWallet(current => current ? { ...current, balance: data.balance, currency: data.currency } : current);
-      setStatus(data.payout > 0 ? `WIN ${cash(data.payout)}` : 'SO CLOSE · SPIN AGAIN');
+      setStatus(data.payout > 0 ? `WIN ${cash(data.payout)}` : 'SPIN AGAIN');
       feel(data.payout > 0 ? 'win' : 'tap'); sound.result(data.payout > 0 ? data.multiplier : 0);
       if (data.payout > 0) setWin({ payout: data.payout, stake: data.stake, multiplier: data.multiplier, currency: data.currency, id: data.betId });
       play.pace.report({ payout: data.payout, stake: data.stake, multiplier: data.multiplier });
@@ -142,10 +159,18 @@ export function NativeDevilHeart({ game, token, userId, initialBalance, onClose,
       onSettled();
     } finally {
       lock.current = false;
-      if (alive.current) { setBusy(false); setSpinning([false, false, false]); setLocked([false, false, false]); }
+      if (alive.current) { setBusy(false); setSpinning([false, false, false]); setLocked([false, false, false]); setTease(false); }
     }
   }
 
+  // After the round, two or more winning lines keep taking turns until the next spin.
+  useEffect(() => {
+    if (busy || lines.length < 2 || reduced) return;
+    let k = 0;
+    const timer = setInterval(() => { setShowing(lines[k % lines.length]); k++; }, 1300);
+    return () => clearInterval(timer);
+  }, [busy, lines, reduced]);
+  const labelOf = (line: number) => { const pays = linePay(cellsOf(line).map(cell => screen[cell])) * lineBet; return pays > 0 && showing !== null ? cash(pays) : undefined; };
   const lit = new Set((showing === null ? lines : [showing]).flatMap(cellsOf));
   const tagTop = (row: number, line: number, side: 'left' | 'right', size: number) => {
     // Lines that start (or end) on the same row are fanned out around it, so every number stays readable.
@@ -179,19 +204,19 @@ export function NativeDevilHeart({ game, token, userId, initialBalance, onClose,
       const narrow = stage.width < stage.height, reelWidth = narrow ? 1.25 : 1.45;
       const size = Math.max(44, Math.floor(Math.min((stage.height - 34) / 3, (stage.width - 104) / (3 * reelWidth + .25))));
       return <View style={d.stage}>
-        <View style={[d.tags, { height: size * 3 + 38 }]}>{LINES.map((rows, line) => <Text key={line} style={[d.tag, { top: tagTop(rows[0], line, 'left', size) + 19, backgroundColor: LINE_COLORS[line], opacity: lines.includes(line) ? 1 : .55 }]}>{line + 1}</Text>)}</View>
+        <View style={[d.tags, { height: size * 3 + 38 }]}>{LINES.map((rows, line) => <Text key={line} style={[d.tag, { top: tagTop(rows[0], line, 'left', size) + 19, backgroundColor: LINE_COLORS[line], opacity: (showing === null ? lines : [showing]).includes(line) ? 1 : .55 }]}>{line + 1}</Text>)}</View>
         <MarqueeFrame colors={['#ffd08a', '#c0300f', '#4a0505']} bulb="#ffd8a0" excited={lines.length > 0 && !busy} reduced={reduced}>
-          <View style={d.reels}>{[0, 1, 2].map(reel => <SpinReel key={reel} index={reel} size={size} width={size * reelWidth} reduced={reduced} strip={BLUR}
-            cells={[0, 1, 2].map(row => screen[row * 3 + reel])} spinning={spinning[reel]} special={symbol => WILDS.includes(symbol) || symbol === 'JACKPOT'} style={locked[reel] ? d.locked : d.reel}
-            lit={row => lit.has(row * 3 + reel) ? LINE_COLORS[lines.find(line => cellsOf(line).includes(row * 3 + reel)) ?? 0] : null} dim={lines.length > 0}
+          <View style={d.reels}>{[0, 1, 2].map(reel => <SpinReel key={reel} index={reel} size={size} width={size * reelWidth} reduced={reduced} strip={STRIPS[reel]}
+            cells={[0, 1, 2].map(row => screen[row * 3 + reel])} spinning={spinning[reel]} tease={tease && reel === 2} special={symbol => WILDS.includes(symbol) || symbol === 'JACKPOT'} style={locked[reel] ? d.locked : d.reel}
+            lit={row => lit.has(row * 3 + reel) ? LINE_COLORS[(showing === null ? lines : [showing]).find(line => cellsOf(line).includes(row * 3 + reel)) ?? 0] : null} dim={lines.length > 0}
             render={(symbol, cell) => <DevilSymbol symbol={symbol} size={cell * .78} />}>
             {locked[reel] && <Text style={d.lockTag}>LOCKED</Text>}
           </SpinReel>)}
             <Paylines geometry={{ left: 5, top: 5, width: size * reelWidth, height: size, gap: 5 }}
-              lines={(showing === null ? lines : [showing]).map(line => ({ color: LINE_COLORS[line], cells: LINES[line].map((row, reel) => [reel, row] as [number, number]) }))} />
+              lines={(showing === null ? lines : [showing]).map(line => ({ color: LINE_COLORS[line], label: labelOf(line), cells: LINES[line].map((row, reel) => [reel, row] as [number, number]) }))} />
           </View>
         </MarqueeFrame>
-        <View style={[d.tags, { height: size * 3 + 38 }]}>{LINES.map((rows, line) => <Text key={line} style={[d.tag, { top: tagTop(rows[2], line, 'right', size) + 19, backgroundColor: LINE_COLORS[line], opacity: lines.includes(line) ? 1 : .55 }]}>{line + 1}</Text>)}</View>
+        <View style={[d.tags, { height: size * 3 + 38 }]}>{LINES.map((rows, line) => <Text key={line} style={[d.tag, { top: tagTop(rows[2], line, 'right', size) + 19, backgroundColor: LINE_COLORS[line], opacity: (showing === null ? lines : [showing]).includes(line) ? 1 : .55 }]}>{line + 1}</Text>)}</View>
       </View>;
     }}
   </GameShell>;

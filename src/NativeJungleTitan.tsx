@@ -40,6 +40,10 @@ const ART: Record<string, number> = {
   RED: require('../assets/jungle-titan/RED.png'),
 };
 const STRIP = ['HELMET', 'A', 'AMBER', 'K', 'WILD', 'IDOL', 'Q', 'CAMERA', 'J', 'TOWER', 'SHIP', '10', 'TOTEM'];
+/** The symbols a reel can land, as the engine draws them: no WILD on reel 1, and no TOWER in the free spins. */
+const reelStrip = (reel: number, free: boolean) => STRIP.filter(cell => !(cell === WILD && reel === 0) && !(cell === TOWER && free));
+/** The reels before the first spin, reel by reel: symbols those reels hold, paying nothing. */
+const OPENING = ['HELMET', 'A', 'K', 'CAMERA', '10', 'IDOL', 'Q', 'WILD', 'J', 'TOTEM', 'AMBER', 'TOWER', 'SHIP', 'J', 'HELMET', 'K', 'WILD', 'Q', 'IDOL', 'A', 'AMBER', 'SHIP'];
 type Titan = 'GREEN' | 'BLUE' | 'RED';
 const TITANS: Record<Titan, { spins: number; note: string; colour: string }> = {
   GREEN: { spins: 15, note: 'often 1 wild reel', colour: '#5aff8a' }, BLUE: { spins: 10, note: '2 wild reels more often', colour: '#6ab4ff' },
@@ -77,7 +81,7 @@ export function NativeJungleTitan({ game, token, userId, initialBalance, onClose
   const [pending, setPending] = useState<PendingBet | null>(null), [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [reduced, setReduced] = useState(false);
   const [rows, setRows] = useState(BASE_ROWS);
-  const [screen, setScreen] = useState<string[]>(() => Array.from({ length: 22 }, (_, i) => STRIP[(i * 5) % STRIP.length]));
+  const [screen, setScreen] = useState<string[]>(OPENING);
   const [stopped, setStopped] = useState(REELS), [wins, setWins] = useState<WayWin[]>([]), [shown, setShown] = useState<number | null>(null);
   const [towersLit, setTowersLit] = useState(false);
   const [free, setFree] = useState<{ spin: number; of: number; titan: Titan } | null>(null);
@@ -97,6 +101,8 @@ export function NativeJungleTitan({ game, token, userId, initialBalance, onClose
     return () => { alive.current = false; };
   }, [userId, game.code]);
   const play = usePace(game), wait = play.pace.wait;
+  // The operator's reel timing (Admin → Games → Gameplay), as on the website.
+  const spinMs = game.settings?.pacing?.spinMs ?? 900, reelStopMs = game.settings?.pacing?.reelStopMs ?? 250;
   async function show(text: string, ms: number) {
     setBanner(text); slam.setValue(0);
     Animated.spring(slam, { toValue: 1, friction: 4, tension: 110, useNativeDriver: true }).start();
@@ -123,14 +129,17 @@ export function NativeJungleTitan({ game, token, userId, initialBalance, onClose
         setWins([]); setShown(null); setTowersLit(false);
         if (!first) { setStopped(0); sound.play('spin'); }
         setRows(shape); setScreen(cells);
-        await wait(first ? 700 : 450);
-        let teasing: number | null = null; setTeaseFrom(null);
+        await wait(first ? spinMs : Math.min(spinMs, 900));
+        setTeaseFrom(null);
         const reels = reelsOf(cells, shape);
         for (let reel = 1; reel <= REELS; reel++) {
           if (!alive.current) return false;
-          if (first && teasing === null && reel >= 3 && reels.slice(0, reel - 1).flat().filter(cell => cell === TOWER).length >= 3) { teasing = reel - 1; setTeaseFrom(teasing); }
-          if (teasing !== null) { sound.play('tease'); await wait(850); }
-          setStopped(reel); sound.play('reel-land'); await wait(first ? 190 : 130);
+          // Three TOWERs down: until a fourth lands, each reel still to stop could start the free spins, so it runs on.
+          if (first && reels.slice(0, reel - 1).flat().filter(cell => cell === TOWER).length === 3) {
+            setTeaseFrom(reel - 1); setStatus('ONE MORE TOWER STARTS THE FREE SPINS'); sound.play('tease'); await wait(1000); setTeaseFrom(null); setStatus('GOOD LUCK!');
+            if (!alive.current) return false;
+          }
+          setStopped(reel); sound.play('reel-land'); await wait(reelStopMs);
         }
         setTeaseFrom(null);
         const towers = cells.filter(cell => cell === TOWER).length, found = wayWins(cells, shape);
@@ -144,7 +153,7 @@ export function NativeJungleTitan({ game, token, userId, initialBalance, onClose
           for (let k = 0; k < Math.min(found.length, 5); k++) {
             if (!alive.current) return false;
             const w = found[k]; setShown(k); running += w.pays * perUnit; setMeter(running);
-            setStatus(`${w.reels} ${NAMES[w.symbol] ?? w.symbol} · ${w.ways} ${w.ways === 1 ? 'WAY' : 'WAYS'} · ${cash(w.pays * perUnit)}`);
+            setStatus(`${w.reels} ${NAMES[w.symbol] ?? `× ${w.symbol}`} · ${w.ways} ${w.ways === 1 ? 'WAY' : 'WAYS'} · ${cash(w.pays * perUnit)}`);
             feel('select'); sound.play('reel-land'); await wait(found.length > 2 ? 650 : 900);
           }
           running += found.slice(5).reduce((sum, w) => sum + w.pays, 0) * perUnit; setMeter(running); setShown(null);
@@ -176,7 +185,7 @@ export function NativeJungleTitan({ game, token, userId, initialBalance, onClose
       if (!pending && e instanceof ApiError && [400, 401, 403, 404, 422, 429].includes(e.status)) await clearPending(userId).then(() => setPending(null)).catch(() => {});
       feel('warn'); setStatus('PICK YOUR TITAN · 1,600 WAYS');
       setError(`${e instanceof Error ? e.message : 'Unable to play'}${submitted ? ' If a bet is pending, use Recover with the same request ID.' : ''}`);
-    } finally { lock.current = false; if (alive.current) { setBusy(false); setStopped(REELS); setFree(null); } }
+    } finally { lock.current = false; if (alive.current) { setBusy(false); setStopped(REELS); setFree(null); setTeaseFrom(null); } }
   }
 
   useEffect(() => {
@@ -219,7 +228,7 @@ export function NativeJungleTitan({ game, token, userId, initialBalance, onClose
         <MarqueeFrame colors={free ? [TITANS[free.titan].colour, '#3a1a4a', '#0e0618'] : ['#e8c08a', '#6a3a8a', '#1a0a24']} bulb="#ffe8a0" excited={wins.length > 0 || !!free || towersLit} reduced={reduced}>
           <LinearGradient colors={['#2a1440', '#0e0618']} style={l.cabinet}>
             <View style={[l.reels, { height: cell * tall + 6 }]}>{reels.map((cells, reel) => <SpinReel key={`${reel}:${rows[reel]}`} index={reel} size={cell} width={cell * 1.05} reduced={reduced}
-              strip={STRIP} spinning={busy && stopped <= reel} tease={busy && teaseFrom !== null && reel >= teaseFrom && stopped <= reel} cells={cells} dim={wins.length > 0 || towersLit}
+              strip={reelStrip(reel, !!free)} spinning={busy && stopped <= reel} tease={busy && teaseFrom === reel && stopped <= reel} cells={cells} dim={wins.length > 0 || towersLit}
               special={symbol => symbol === TOWER || symbol === WILD}
               lit={row => towersLit && cells[row] === TOWER ? '#ff8ad8' : lit.has(`${reel}:${row}`) ? '#ffd84a' : null}
               render={(symbol, size) => <Image source={ART[symbol] ?? ART['10']} style={{ width: size * .86, height: size * .86 }} resizeMode="contain" accessibilityLabel={symbol.toLowerCase()} />} />)}

@@ -42,13 +42,14 @@ const ART: Record<string, number> = {
   KEY: require('../assets/luxury/KEY.png'),
 };
 const STRIP = ['YACHT', 'COIN', 'RING', 'DOUBLE', 'SILVER', 'KEY', 'JET', 'CASH', 'GOLD', 'WATCH', 'LIMO'];
+/** The reels before the first spin: symbols those reels hold, paying nothing. */
+const OPENING = ['CASH', 'COIN', 'YACHT', 'WATCH', 'JET', 'LIMO', 'DOUBLE', 'KEY', 'RING', 'GOLD', 'RING', 'GOLD', 'SILVER', 'JET', 'COIN'];
 const FALLBACK = [[1, 1, 1, 1, 1], [0, 0, 0, 0, 0], [2, 2, 2, 2, 2], [0, 1, 2, 1, 0], [2, 1, 0, 1, 2], [0, 0, 1, 2, 2], [2, 2, 1, 0, 0],
   [1, 0, 0, 0, 1], [1, 2, 2, 2, 1], [0, 1, 1, 1, 0], [2, 1, 1, 1, 2], [1, 0, 1, 2, 1], [1, 2, 1, 0, 1], [0, 1, 0, 1, 0], [2, 1, 2, 1, 2]]
   .map(rows => rows.map((row, reel) => row * REELS + reel));
 const LINE_COLOURS = ['#ffd84a', '#ff5ab4', '#5ad8ff', '#7aff8a', '#ff9a3a', '#c48aff', '#ff6a6a', '#5affd8', '#fff07a', '#ff8ad8', '#8ab4ff', '#d8ff5a', '#ffb45a', '#5a9aff', '#ff5a8a'];
 const cash = (n: number) => n.toFixed(2);
 const IDLE = 'THE BEST THINGS IN LIFE';
-const pause = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
 /** A line's pay in line bets and how many cells it covers, read as the server reads it: a DOUBLE in the run doubles
  * it once, except in the upgrade spins (doubles false), where it is only wild. */
@@ -83,11 +84,11 @@ export function NativeLuxuryLife({ game, token, userId, initialBalance, onClose,
   const [stake, setStake] = useState(game.minStake), [wallet, setWallet] = useState(initialBalance);
   const [pending, setPending] = useState<PendingBet | null>(null), [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [reduced, setReduced] = useState(false);
-  const [screen, setScreen] = useState<string[]>(() => Array.from({ length: CELLS }, (_, i) => STRIP[(i * 4) % STRIP.length]));
+  const [screen, setScreen] = useState<string[]>(OPENING);
   const [stopped, setStopped] = useState(REELS), [wins, setWins] = useState<LineWin[]>([]), [shown, setShown] = useState<number | null>(null);
   const [free, setFree] = useState<{ spin: number; of: number; collected: number } | null>(null), [keysLit, setKeysLit] = useState(false);
   const bump = useRef(new Animated.Value(1)).current;
-  // Near-miss suspense: the reel the feature now hangs on (and every one after it) spins on, slower and glowing.
+  // The reel the feature hangs on spins on, slower and glowing.
   const [teaseFrom, setTeaseFrom] = useState<number | null>(null);
   const [lineLabel, setLineLabel] = useState('');
   const [banner, setBanner] = useState<string | null>(null), [meter, setMeter] = useState(0), [win, setWin] = useState<Win | null>(null);
@@ -102,6 +103,8 @@ export function NativeLuxuryLife({ game, token, userId, initialBalance, onClose,
   }, [userId]);
   // The show's pauses follow the player's TURBO and STOP (src/playControls.ts).
   const play = usePace(game), wait = play.pace.wait;
+  // The operator's reel timing (Admin → Games → Gameplay), as on the website.
+  const spinMs = game.settings?.pacing?.spinMs ?? 900, reelStopMs = game.settings?.pacing?.reelStopMs ?? 250;
   async function show(text: string, ms: number) {
     setBanner(text); slam.setValue(0);
     Animated.spring(slam, { toValue: 1, friction: 4, tension: 110, useNativeDriver: true }).start();
@@ -128,17 +131,19 @@ export function NativeLuxuryLife({ game, token, userId, initialBalance, onClose,
         setWins([]); setShown(null); setKeysLit(false);
         if (!first) { setStopped(0); sound.play('spin'); }
         setScreen(cells);
-        await wait(first ? 700 : 450);
-        let teasing: number | null = null; setTeaseFrom(null);
+        await wait(first ? spinMs : Math.min(spinMs, 900));
+        setTeaseFrom(null);
         for (let reel = 1; reel <= REELS; reel++) {
           if (!alive.current) return false;
-          // Two KEYs already down: the reels still to stop could make three, so they hang on.
-          if (teasing === null && reel >= 3 && cells.filter((cell, i) => i % REELS < reel - 1 && cell === KEY).length >= 2) { teasing = reel - 1; setTeaseFrom(teasing); }
-          if (teasing !== null) { sound.play('tease'); await wait(850); }
-          setStopped(reel); sound.play('reel-land'); await wait(first ? 200 : 140);
+          // Two KEYs down: until a third lands, each reel still to stop could start the upgrade spins, so it runs on.
+          if (cells.filter((cell, i) => i % REELS < reel - 1 && cell === KEY).length === 2) {
+            setTeaseFrom(reel - 1); setStatus('ONE MORE KEY STARTS THE UPGRADE SPINS'); sound.play('tease'); await wait(1000); setTeaseFrom(null); setStatus('GOOD LUCK!');
+            if (!alive.current) return false;
+          }
+          setStopped(reel); sound.play('reel-land'); await wait(reelStopMs);
         }
         setTeaseFrom(null);
-        const found = winningLines(cells, lines, doubles), keys = keysOn(cells);
+        const found = winningLines(cells, lines, doubles).sort((a, b) => b.pays - a.pays), keys = keysOn(cells);
         if (keys >= 3 || found.length) await wait(450);   // the last reel lands before anything lights
         if (keys >= 3) {
           setKeysLit(true); running += keyPay(keys) * data.stake * factor; setMeter(running);
@@ -194,7 +199,7 @@ export function NativeLuxuryLife({ game, token, userId, initialBalance, onClose,
       if (!pending && e instanceof ApiError && [400, 401, 403, 404, 422, 429].includes(e.status)) await clearPending(userId).then(() => setPending(null)).catch(() => {});
       feel('warn'); setStatus(IDLE);
       setError(`${e instanceof Error ? e.message : 'Unable to play'}${submitted ? ' If a bet is pending, use Recover with the same request ID.' : ''}`);
-    } finally { lock.current = false; if (alive.current) { setBusy(false); setStopped(REELS); setFree(null); } }
+    } finally { lock.current = false; if (alive.current) { setBusy(false); setStopped(REELS); setFree(null); setTeaseFrom(null); } }
   }
 
   // After the round, the winning lines keep taking turns, each in its colour, until the next spin.
@@ -234,7 +239,7 @@ export function NativeLuxuryLife({ game, token, userId, initialBalance, onClose,
     {stage => {
       // Line numbers down both sides like the cabinet, the reels as big as the stage allows.
       const cell = Math.max(40, Math.floor(Math.min((stage.height - 34 - TRAY) / ROWS, (stage.width - 110) / (REELS * 1.12))));
-      const won = new Set(wins.map(line => line.index));
+      const won = new Set(drawn.map(line => line.index));
       const numbers = (odd: boolean) => <View style={[l.numbers, { height: cell * ROWS }]}>{lines.map((_, i) => i).filter(i => (i % 2 === 1) === odd).map(i =>
         <Text key={i} style={[l.number, won.has(i) && { backgroundColor: LINE_COLOURS[i % LINE_COLOURS.length], color: '#100418', borderColor: LINE_COLOURS[i % LINE_COLOURS.length] }]}>{i + 1}</Text>)}</View>;
       return <View style={{ alignItems: 'center', gap: 4 }}><View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
@@ -242,7 +247,7 @@ export function NativeLuxuryLife({ game, token, userId, initialBalance, onClose,
         <MarqueeFrame colors={free ? ['#fff6c0', '#e8a81a', '#5a3a04'] : ['#fff0b0', '#c0187a', '#3a0530']} bulb="#ffe8a0" excited={wins.length > 0 || !!free || keysLit} reduced={reduced}>
           <LinearGradient colors={['#3a1048', '#14061c']} style={l.cabinet}>
             <View style={l.reels}>{Array.from({ length: REELS }, (_, reel) => <SpinReel key={reel} index={reel} size={cell} width={cell * 1.08} reduced={reduced}
-              strip={strip} spinning={busy && stopped <= reel} tease={busy && teaseFrom !== null && reel >= teaseFrom && stopped <= reel} cells={[0, 1, 2].map(row => screen[row * REELS + reel])} dim={wins.length > 0}
+              strip={reel >= 1 && reel <= 3 ? strip : strip.filter(cell => cell !== WILD)} spinning={busy && stopped <= reel} tease={busy && teaseFrom === reel && stopped <= reel} cells={[0, 1, 2].map(row => screen[row * REELS + reel])} dim={wins.length > 0}
               special={symbol => symbol === KEY || symbol === WILD}
               lit={row => litBy.get(row * REELS + reel) ?? (keysLit && screen[row * REELS + reel] === KEY ? '#ffd84a' : null)}
               render={(symbol, size) => <Image source={ART[symbol] ?? ART.COIN} style={{ width: size * .9, height: size * .9 }} resizeMode="contain" accessibilityLabel={symbol.toLowerCase()} />} />)}

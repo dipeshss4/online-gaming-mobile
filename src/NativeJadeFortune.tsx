@@ -30,7 +30,7 @@ const PAYS: Record<string, number[]> = {
   CRANE: [2, 4, 32], LION: [1.4, 4, 32], KOI: [1.2, 4, 32], TURTLE: [0.8, 2, 12], ENVELOPE: [0.6, 5.4, 12],
   A: [0.4, 1.2, 8], K: [0.4, 0.8, 8], Q: [0.4, 0.6, 4], J: [0.4, 0.6, 4], '10': [0.2, 0.6, 4], '9': [0.2, 0.4, 4],
 };
-const NAMES: Record<string, string> = { CRANE: 'CRANE', LION: 'LION', KOI: 'KOI', TURTLE: 'TURTLE', ENVELOPE: 'ENVELOPE' };
+const NAMES: Record<string, string> = { CRANE: 'CRANES', LION: 'LIONS', KOI: 'KOI', TURTLE: 'TURTLES', ENVELOPE: 'ENVELOPES' };
 const ART: Record<string, number> = {
   CRANE: require('../assets/jade-fortune/CRANE.png'), LION: require('../assets/jade-fortune/LION.png'), KOI: require('../assets/jade-fortune/KOI.png'),
   TURTLE: require('../assets/jade-fortune/TURTLE.png'), ENVELOPE: require('../assets/jade-fortune/ENVELOPE.png'), A: require('../assets/jade-fortune/A.png'),
@@ -40,6 +40,10 @@ const ART: Record<string, number> = {
   DBLACK: require('../assets/jade-fortune/DBLACK.png'), DBLUE: require('../assets/jade-fortune/DBLUE.png'), DGOLD: require('../assets/jade-fortune/DGOLD.png'),
 };
 const STRIP = ['CRANE', 'A', 'KOI', 'WILD', '10', 'TURTLE', 'K', 'COIN', 'LION', 'Q', 'ENVELOPE', 'J', '9'];
+/** The symbols a reel can land, as the engine draws them: the WILD only on reels 2 to 4. */
+const reelStrip = (reel: number) => reel >= 1 && reel <= 3 ? STRIP : STRIP.filter(cell => cell !== WILD);
+/** The reels before the first spin: symbols those reels hold, paying nothing. */
+const OPENING = ['CRANE', 'Q', 'COIN', 'J', 'ENVELOPE', 'A', 'WILD', 'TURTLE', 'CRANE', 'LION', 'KOI', 'LION', '9', 'K', '10'];
 type Dragon = 'WHITE' | 'RED' | 'BLACK' | 'BLUE' | 'GOLD';
 const DRAGONS: Record<Dragon, { games: number; multipliers: number[]; colour: string }> = {
   WHITE: { games: 25, multipliers: [2, 3, 5], colour: '#ffffff' }, RED: { games: 20, multipliers: [3, 5, 8], colour: '#ff6a5a' },
@@ -89,7 +93,7 @@ export function NativeJadeFortune({ game, token, userId, initialBalance, onClose
   const [dragon, setDragon] = useState<Dragon>('RED');
   const [pending, setPending] = useState<PendingBet | null>(null), [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [reduced, setReduced] = useState(false);
-  const [screen, setScreen] = useState<string[]>(() => Array.from({ length: CELLS }, (_, i) => STRIP[(i * 4) % STRIP.length]));
+  const [screen, setScreen] = useState<string[]>(OPENING);
   const [stopped, setStopped] = useState(REELS), [wins, setWins] = useState<WayWin[]>([]), [shown, setShown] = useState<number | null>(null);
   const [glowing, setGlowing] = useState<number[]>([]);
   const [free, setFree] = useState<{ game: number; of: number; multiplier: number; dragon: Dragon } | null>(null);
@@ -109,6 +113,8 @@ export function NativeJadeFortune({ game, token, userId, initialBalance, onClose
     return () => { alive.current = false; };
   }, [userId, game.code]);
   const play = usePace(game), wait = play.pace.wait;
+  // The operator's reel timing (Admin → Games → Gameplay), as on the website.
+  const spinMs = game.settings?.pacing?.spinMs ?? 900, reelStopMs = game.settings?.pacing?.reelStopMs ?? 250;
   async function show(text: string, ms: number) {
     setBanner(text); slam.setValue(0);
     Animated.spring(slam, { toValue: 1, friction: 4, tension: 110, useNativeDriver: true }).start();
@@ -135,14 +141,16 @@ export function NativeJadeFortune({ game, token, userId, initialBalance, onClose
         setWins([]); setShown(null); setGlowing([]);
         if (!first) { setStopped(0); sound.play('spin'); }
         setScreen(cells);
-        await wait(first ? 700 : 450);
-        let teasing: number | null = null; setTeaseFrom(null);
+        await wait(first ? spinMs : Math.min(spinMs, 900));
+        setTeaseFrom(null);
         for (let reel = 1; reel <= REELS; reel++) {
           if (!alive.current) return false;
-          // COINs on the first two reels: the third could start the free games, so it hangs on.
-          if (teasing === null && reel === 3 && coinRun(cells.map((cell, i) => i % REELS < 2 ? cell : '')).run >= 2) { teasing = 2; setTeaseFrom(2); }
-          if (teasing !== null && reel <= 3) { sound.play('tease'); await wait(850); }
-          setStopped(reel); sound.play('reel-land'); await wait(first ? 200 : 140);
+          // COINs on the first two reels: the third decides the free games, so it runs on. The screen is already settled.
+          if (reel === 3 && coinRun(cells.map((cell, i) => i % REELS < 2 ? cell : '')).run === 2) {
+            setTeaseFrom(2); setStatus('A COIN ON REEL 3 STARTS THE FREE GAMES'); sound.play('tease'); await wait(1200); setTeaseFrom(null); setStatus(first ? 'GOOD LUCK!' : `WILD WINS ×${multiplier}`);
+            if (!alive.current) return false;
+          }
+          setStopped(reel); sound.play('reel-land'); await wait(reelStopMs);
         }
         setTeaseFrom(null);
         const coins = coinRun(cells), found = wayWins(cells, multiplier);
@@ -156,7 +164,7 @@ export function NativeJadeFortune({ game, token, userId, initialBalance, onClose
           for (let k = 0; k < Math.min(found.length, 5); k++) {
             if (!alive.current) return false;
             const w = found[k]; setShown(k); running += w.pays * data.stake; setMeter(running);
-            setStatus(`${NAMES[w.symbol] ?? w.symbol} ×${w.reels} · ${w.ways} ${w.ways === 1 ? 'WAY' : 'WAYS'} · ${cash(w.pays * data.stake)}${multiplier > 1 && w.wild ? ` (WILD ×${multiplier})` : ''}`);
+            setStatus(`${w.reels} ${NAMES[w.symbol] ?? `× ${w.symbol}`} · ${w.ways} ${w.ways === 1 ? 'WAY' : 'WAYS'} · ${cash(w.pays * data.stake)}${multiplier > 1 && w.wild ? ` (WILD ×${multiplier})` : ''}`);
             feel('select'); sound.play('reel-land'); await wait(found.length > 2 ? 650 : 900);
           }
           running += found.slice(5).reduce((sum, w) => sum + w.pays, 0) * data.stake; setMeter(running); setShown(null);
@@ -195,7 +203,7 @@ export function NativeJadeFortune({ game, token, userId, initialBalance, onClose
       if (!pending && e instanceof ApiError && [400, 401, 403, 404, 422, 429].includes(e.status)) await clearPending(userId).then(() => setPending(null)).catch(() => {});
       feel('warn'); setStatus('PICK YOUR DRAGON · 243 WAYS');
       setError(`${e instanceof Error ? e.message : 'Unable to play'}${submitted ? ' If a bet is pending, use Recover with the same request ID.' : ''}`);
-    } finally { lock.current = false; if (alive.current) { setBusy(false); setStopped(REELS); setFree(null); } }
+    } finally { lock.current = false; if (alive.current) { setBusy(false); setStopped(REELS); setFree(null); setTeaseFrom(null); } }
   }
 
   // After the round, the way wins keep taking turns until the next spin.
@@ -239,7 +247,7 @@ export function NativeJadeFortune({ game, token, userId, initialBalance, onClose
         <MarqueeFrame colors={free ? ['#c8ffd8', '#1aa85a', '#063a1e'] : ['#fff0b0', '#c81a1a', '#3a0404']} bulb="#ffe8a0" excited={wins.length > 0 || !!free || glowing.length > 0} reduced={reduced}>
           <LinearGradient colors={free ? ['#0a5a30', '#032010'] : ['#8a0c14', '#3a0206']} style={l.cabinet}>
             <View style={l.reels}>{Array.from({ length: REELS }, (_, reel) => <SpinReel key={reel} index={reel} size={cell} width={cell * 1.08} reduced={reduced}
-              strip={STRIP} spinning={busy && stopped <= reel} tease={busy && teaseFrom !== null && reel >= teaseFrom && stopped <= reel} cells={[0, 1, 2].map(row => screen[row * REELS + reel])} dim={wins.length > 0 || glowing.length > 0}
+              strip={reelStrip(reel)} spinning={busy && stopped <= reel} tease={busy && teaseFrom === reel && stopped <= reel} cells={[0, 1, 2].map(row => screen[row * REELS + reel])} dim={wins.length > 0 || glowing.length > 0}
               special={symbol => symbol === COIN || symbol === WILD}
               lit={row => { const i = row * REELS + reel; return glow.has(i) ? '#5aff9a' : lit.has(i) ? '#ffe58a' : null; }}
               render={(symbol, size) => <Image source={ART[symbol] ?? ART['9']} style={{ width: size * .88, height: size * .88 }} resizeMode="contain" accessibilityLabel={symbol.toLowerCase()} />} />)}
