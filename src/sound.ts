@@ -37,11 +37,14 @@ const EFFECTS: Record<Effect, number> = {
 const MUSIC: Record<Scene, number> = SCENE_MUSIC;
 const FULL: GameSound = { enabled: true, music: true, effects: true, musicVolume: 70, effectsVolume: 80 };
 const KEY = 'loot777x-sound';
+/** The player's own volume (the speaker in a game's bar), 0–100, on top of the operator's master volume. */
+const VOLUME_KEY = 'loot777x-volume';
 
-const store = {
-  async read() { try { return Platform.OS === 'web' ? localStorage.getItem(KEY) : await SecureStore.getItemAsync(KEY); } catch { return null; } },
-  async write(value: string) { try { if (Platform.OS === 'web') localStorage.setItem(KEY, value); else await SecureStore.setItemAsync(KEY, value); } catch { /* remembered for this run only */ } },
-};
+const saved = (key: string) => ({
+  async read() { try { return Platform.OS === 'web' ? localStorage.getItem(key) : await SecureStore.getItemAsync(key); } catch { return null; } },
+  async write(value: string) { try { if (Platform.OS === 'web') localStorage.setItem(key, value); else await SecureStore.setItemAsync(key, value); } catch { /* remembered for this run only */ } },
+});
+const store = saved(KEY), volumeStore = saved(VOLUME_KEY);
 
 class SoundDirector {
   private on = true;
@@ -59,6 +62,8 @@ class SoundDirector {
   private effects = new Map<Effect, AudioPlayer[]>();
   private turn = new Map<Effect, number>();
   private listeners = new Set<(on: boolean) => void>();
+  private volume = 100;
+  private volumeListeners = new Set<(volume: number) => void>();
   private started = false;
 
   /** Loads the player's choice and sets up playback. Sound is on until the player turns it off. */
@@ -66,7 +71,9 @@ class SoundDirector {
     if (this.started) return;
     this.started = true;
     this.on = (await store.read()) !== 'off';
-    this.emit();
+    const savedVolume = await volumeStore.read(), volume = Number(savedVolume);
+    if (savedVolume !== null && Number.isFinite(volume) && volume >= 0 && volume <= 100) this.volume = volume;
+    this.emit(); this.emitVolume();
     try { await setAudioModeAsync({ playsInSilentMode: true, interruptionMode: 'mixWithOthers', shouldPlayInBackground: false }); } catch { /* the defaults still play */ }
     AppState.addEventListener('change', state => { if (state === 'active') this.applyMusic(); else this.music?.pause(); });
   }
@@ -74,6 +81,19 @@ class SoundDirector {
   isOn() { return this.on; }
   subscribe(listener: (on: boolean) => void) { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; }
   private emit() { for (const listener of this.listeners) listener(this.on); }
+
+  getVolume() { return this.volume; }
+  subscribeVolume(listener: (volume: number) => void) { this.volumeListeners.add(listener); return () => { this.volumeListeners.delete(listener); }; }
+  private emitVolume() { for (const listener of this.volumeListeners) listener(this.volume); }
+
+  /** The player's volume, 0–100, remembered on this device. Music follows at once; the next effect plays at it. */
+  async setVolume(volume: number) {
+    this.volume = Math.max(0, Math.min(100, Math.round(volume)));
+    this.emitVolume();
+    this.applyMusic();
+    if (this.on) this.play('tick');
+    await volumeStore.write(String(this.volume));
+  }
 
   async setOn(on: boolean) {
     this.on = on;
@@ -154,7 +174,7 @@ class SoundDirector {
   welcome() { if (this.site.introSound) this.play('fanfare'); }
 
   // ---- music
-  private level() { return Math.max(0, Math.min(100, this.site.masterVolume)) / 100 * .9; }
+  private level() { return Math.max(0, Math.min(100, this.site.masterVolume)) / 100 * .9 * this.volume / 100; }
   private applyMusic() {
     const scene = this.scene;
     const wanted = this.on && scene && (scene === 'lobby' ? this.site.lobbyMusic : this.mix.enabled && this.mix.music) ? scene : null;
@@ -185,6 +205,13 @@ function release(player: AudioPlayer | null | undefined) {
   if (!player) return;
   try { player.pause(); } catch { /* already stopped */ }
   try { player.remove(); } catch { /* already released */ }
+}
+
+/** The player's volume, 0–100, for the sound panel. */
+export function useSoundVolume() {
+  const [volume, setVolume] = useState(sound.getVolume());
+  useEffect(() => sound.subscribeVolume(setVolume), []);
+  return volume;
 }
 
 /** The player's sound switch, for the speaker button. */

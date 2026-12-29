@@ -100,7 +100,7 @@ export function GameShell({ game, balance, onBack, backDisabled, status, notice,
       {!upright && <View style={g.logo}><GameLogo game={game} height={compact ? 28 : 40} maxWidth={Math.min(220, width * .22)} /></View>}
       {/* The game's message on a plaque across the top: what is happening, or what the feature pays. */}
       <View style={g.plaqueSlot}>{!upright && !!status && <Plaque text={status} frame={theme.frame} />}</View>
-      <SoundToggle />
+      <SoundToggle withVolume />
       <View style={[g.credits, { borderColor: theme.frame }]}><Text style={g.coin}>$</Text><Text style={g.creditsText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={.7}>{balance ? balance.balance.toFixed(2) : '—'}</Text></View>
     </View>
     {upright && <View style={g.logoRow}><GameLogo game={game} height={38} maxWidth={width - 24} /></View>}
@@ -130,7 +130,7 @@ export function GameShell({ game, balance, onBack, backDisabled, status, notice,
     </LinearGradient>
     </LinearGradient>
     {overlay}
-    <Modal visible={picking} transparent animationType="fade" supportedOrientations={['landscape-left', 'landscape-right', 'portrait']} onRequestClose={() => setPicking(false)}>
+    <Modal visible={picking} transparent statusBarTranslucent navigationBarTranslucent animationType="fade" supportedOrientations={['landscape-left', 'landscape-right', 'portrait']} onRequestClose={() => setPicking(false)}>
       <Pressable style={g.shade} onPress={() => setPicking(false)} accessibilityLabel="Close autoplay">
         <Pressable style={[g.picker, { borderColor: theme.frame }]} onPress={() => undefined}>
           <Text style={g.pickerTitle}>AUTOPLAY</Text>
@@ -142,7 +142,7 @@ export function GameShell({ game, balance, onBack, backDisabled, status, notice,
         </Pressable>
       </Pressable>
     </Modal>
-    <Modal visible={open} transparent animationType="fade" supportedOrientations={['landscape-left', 'landscape-right', 'portrait']} onRequestClose={() => setOpen(false)}>
+    <Modal visible={open} transparent statusBarTranslucent navigationBarTranslucent animationType="fade" supportedOrientations={['landscape-left', 'landscape-right', 'portrait']} onRequestClose={() => setOpen(false)}>
       <Pressable style={g.shade} onPress={() => setOpen(false)} accessibilityLabel="Close game information">
         <Pressable style={[g.sheet, { borderColor: theme.frame }]} onPress={() => undefined}>
           <GameLogo game={game} height={40} />

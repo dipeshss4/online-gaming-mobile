@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, Easing, Image, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, Animated, Image, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { randomUUID } from 'expo-crypto';
 import { ApiError, Balance, Game, PlayResult, request } from './api';
@@ -10,6 +10,7 @@ import { c, feel } from './theme';
 import { Win, WinCelebration } from './WinCelebration';
 import { BigWin } from './fx/BigWin';
 import { MarqueeFrame } from './fx/MarqueeFrame';
+import { SpinReel } from './fx/SpinReel';
 import { sound } from './sound';
 import { GameShell, Rules } from './GameShell';
 import { usePace } from './playControls';
@@ -27,7 +28,10 @@ const DIGITS: Record<string, number> = {
 const MULTS: Record<string, number> = {
   '1': require('../assets/simple-dollar/X1.png'), '2': require('../assets/simple-dollar/X2.png'), '5': require('../assets/simple-dollar/X5.png'), '10': require('../assets/simple-dollar/X10.png'),
 };
-const STRIPS = [['1', '2', '5', '10', '1', '2'], ['0', '1', '2', '5', '0', '1'], ['0', '00', '0', '00', '0', '00']];
+/** What each reel races through while it spins: the stops it really has, blanks included. */
+const STRIPS = [['1', 'BLANK', '2', '5', 'BLANK', '10'], ['0', 'BLANK', '1', '2', 'BLANK', '5'], ['0', 'BLANK', '00', 'BLANK']];
+const MULT_STRIP = ['1', '2', '5', '10'];
+const RING = 5;
 const cash = (n: number) => n.toFixed(2);
 function numberOf(a: string, b: string, cc: string) {
   if (a === 'BLANK') return { value: 0, used: 0 };
@@ -35,31 +39,21 @@ function numberOf(a: string, b: string, cc: string) {
   return cc === 'BLANK' ? { value: Number(a + b), used: 2 } : { value: Number(a + b + cc), used: 3 };
 }
 
-/** One number reel: a ring (round, shield or round) with its digit; spinning, the digits race through it. */
+/** One number reel: a ring (round, shield or round) round the shared reel, so it winds up, blurs and lands like every other. */
 function NumberReel({ cell, spinning, lit, size, shape, reduced }: { cell: string; spinning: boolean; lit: boolean; size: number; shape: number; reduced: boolean }) {
-  const run = useRef(new Animated.Value(0)).current, glow = useRef(new Animated.Value(0)).current;
+  const glow = useRef(new Animated.Value(0)).current;
   useEffect(() => {
-    if (!spinning || reduced) { run.setValue(0); return; }
-    const loop = Animated.loop(Animated.timing(run, { toValue: 1, duration: 280, easing: Easing.linear, useNativeDriver: true }));
-    loop.start(); return () => loop.stop();
-  }, [spinning, reduced]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    if (!lit || reduced) { glow.setValue(lit ? 1 : 0); return; }
-    const beat = Animated.loop(Animated.sequence([Animated.timing(glow, { toValue: 1, duration: 300, useNativeDriver: true }), Animated.timing(glow, { toValue: .4, duration: 300, useNativeDriver: true })]), { iterations: 4 });
+    if (!lit || reduced) { glow.setValue(0); return; }
+    const beat = Animated.loop(Animated.sequence([Animated.timing(glow, { toValue: 1, duration: 300, useNativeDriver: true }), Animated.timing(glow, { toValue: .2, duration: 300, useNativeDriver: true })]), { iterations: 4 });
     beat.start(); return () => beat.stop();
   }, [lit, reduced]); // eslint-disable-line react-hooks/exhaustive-deps
   const radius = shape === 1 ? { borderTopLeftRadius: size * .18, borderTopRightRadius: size * .18, borderBottomLeftRadius: size * .5, borderBottomRightRadius: size * .5 } : { borderRadius: size };
-  const strip = STRIPS[shape];
-  return <View style={[n.reel, radius, { width: size, height: size * 1.1 }, spinning && n.spinning, lit && n.lit]}>
-    {spinning
-      ? <Animated.View style={{ transform: [{ translateY: run.interpolate({ inputRange: [0, 1], outputRange: [0, -size * .8 * 3] }) }] }}>
-          {[...strip, ...strip].map((d, i) => <Image key={i} source={DIGITS[d]} style={{ width: size * .7, height: size * .8, opacity: .6 }} resizeMode="contain" />)}
-        </Animated.View>
-      : cell === 'BLANK' ? <View style={[n.blank, { width: size * .14, height: size * .14 }]} />
-      : <Animated.View style={{ transform: [{ scale: glow.interpolate({ inputRange: [0, 1], outputRange: [1, 1.08] }) }] }}>
-          <Image source={DIGITS[cell]} style={{ width: size * .78, height: size * .82 }} resizeMode="contain" accessibilityLabel={cell} />
-        </Animated.View>}
-  </View>;
+  const inner = size - RING * 2, high = size * 1.1 - RING * 2;
+  return <Animated.View style={[n.reel, radius, { width: size, height: size * 1.1 }, spinning && n.spinning, lit && n.lit, { transform: [{ scale: glow.interpolate({ inputRange: [0, 1], outputRange: [1, 1.06] }) }] }]}>
+    <SpinReel index={shape} cells={[cell]} strip={STRIPS[shape]} spinning={spinning} size={high} width={inner} reduced={reduced} style={n.drum}
+      render={digit => digit === 'BLANK' ? <View style={[n.blank, { width: size * .14, height: size * .14 }]} />
+        : <Image source={DIGITS[digit]} style={{ width: size * .78, height: size * .82 }} resizeMode="contain" />} />
+  </Animated.View>;
 }
 
 export function NativeSimpleDollar({ game, token, userId, initialBalance, onClose, onSettled }: { game: Game; token: string; userId: string; initialBalance: Balance | null; onClose: () => void; onSettled: () => void }) {
@@ -70,18 +64,13 @@ export function NativeSimpleDollar({ game, token, userId, initialBalance, onClos
   const [mult, setMult] = useState('10'), [multSpinning, setMultSpinning] = useState(false), [lit, setLit] = useState(0);
   const [count, setCount] = useState<number | null>(null);
   const [meter, setMeter] = useState(0), [win, setWin] = useState<Win | null>(null), [status, setStatus] = useState('WHAT YOU SEE IS WHAT YOU GET');
-  const alive = useRef(true), lock = useRef(false), multRun = useRef(new Animated.Value(0)).current;
+  const alive = useRef(true), lock = useRef(false);
   useEffect(() => {
     alive.current = true;
     readPending(userId).then(value => { if (alive.current) { setPending(value); setReady(true); } }).catch(() => setError('Cannot read saved bet. Play is locked to prevent duplicate bets.'));
     AccessibilityInfo.isReduceMotionEnabled().then(setReduced);
     return () => { alive.current = false; };
   }, [userId]);
-  useEffect(() => {
-    if (!multSpinning || reduced) { multRun.setValue(0); return; }
-    const loop = Animated.loop(Animated.timing(multRun, { toValue: 1, duration: 320, easing: Easing.linear, useNativeDriver: true }));
-    loop.start(); return () => loop.stop();
-  }, [multSpinning, reduced]); // eslint-disable-line react-hooks/exhaustive-deps
   const play = usePace(game), wait = play.pace.wait;
 
   async function spin() {
@@ -146,11 +135,8 @@ export function NativeSimpleDollar({ game, token, userId, initialBalance, onClos
           <View style={n.row}>
             {cells.map((cell, reel) => <NumberReel key={reel} cell={cell} spinning={spinning[reel]} lit={!spinning[reel] && reel < lit} size={size} shape={reel} reduced={reduced} />)}
             <View style={[n.mult, { width: size, height: size * 1.12 }, multSpinning && n.spinning, lit > 0 && !multSpinning && n.lit]}>
-              {multSpinning
-                ? <Animated.View style={{ transform: [{ translateY: multRun.interpolate({ inputRange: [0, 1], outputRange: [0, -size * .9 * 2] }) }] }}>
-                    {['1', '2', '5', '10', '1', '2'].map((m, i) => <Image key={i} source={MULTS[m]} style={{ width: size * .86, height: size * .9, opacity: .7 }} resizeMode="contain" />)}
-                  </Animated.View>
-                : <Image source={MULTS[mult]} style={{ width: size * .9, height: size }} resizeMode="contain" accessibilityLabel={`${mult} times`} />}
+              <SpinReel index={3} cells={[mult]} strip={MULT_STRIP} spinning={multSpinning} size={size * 1.12 - RING * 2} width={size - RING * 2} reduced={reduced} style={n.drum}
+                render={value => <Image source={MULTS[value]} style={{ width: size * .86, height: size * .94 }} resizeMode="contain" />} />
             </View>
           </View>
           {count !== null && <View pointerEvents="none" style={n.countWrap}><Text style={[n.count, { fontSize: size * .42 }]}>{cash(count)}</Text></View>}
@@ -163,10 +149,11 @@ export function NativeSimpleDollar({ game, token, userId, initialBalance, onClos
 const n = StyleSheet.create({
   cabinet: { padding: 12, borderRadius: 10 },
   row: { flexDirection: 'row', gap: 12, alignItems: 'center' },
-  reel: { overflow: 'hidden', alignItems: 'center', justifyContent: 'center', backgroundColor: '#000', borderWidth: 5, borderColor: '#2ab45a' },
-  mult: { overflow: 'hidden', alignItems: 'center', justifyContent: 'center', borderRadius: 10, backgroundColor: '#000', borderWidth: 5, borderColor: '#d8b44a' },
+  reel: { overflow: 'hidden', alignItems: 'center', justifyContent: 'center', backgroundColor: '#000', borderWidth: RING, borderColor: '#2ab45a' },
+  mult: { overflow: 'hidden', alignItems: 'center', justifyContent: 'center', borderRadius: 10, backgroundColor: '#000', borderWidth: RING, borderColor: '#d8b44a' },
   spinning: { borderColor: '#6affd8', shadowColor: '#6affd8', shadowOpacity: 1, shadowRadius: 14, shadowOffset: { width: 0, height: 0 }, elevation: 8 },
   lit: { borderColor: '#ffd84a', shadowColor: '#ffd84a', shadowOpacity: 1, shadowRadius: 18, shadowOffset: { width: 0, height: 0 }, elevation: 10 },
+  drum: { borderWidth: 0, borderRadius: 0, backgroundColor: 'transparent' },
   blank: { transform: [{ rotate: '45deg' }], borderWidth: 2, borderColor: '#2ab45a66' },
   countWrap: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'flex-end', paddingBottom: 8 },
   count: { color: c.gold, fontWeight: '900', fontStyle: 'italic', textShadowColor: '#5a3a00', textShadowRadius: 8, textShadowOffset: { width: 0, height: 3 } },
