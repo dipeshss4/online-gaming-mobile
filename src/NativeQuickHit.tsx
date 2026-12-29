@@ -37,11 +37,15 @@ const ART: Record<string, number> = {
   QUICK: require('../assets/quick-hit/QUICK.png'), BONUS: require('../assets/quick-hit/BONUS.png'),
 };
 const STRIP = ['INGOT', 'A', 'DRUM', '10', 'QUICK', 'K', 'PEACH', 'J', 'WILD', 'Q', 'CRACKER', '9', 'COIN', 'BONUS'];
-const ghost = (i: number) => STRIP[(i * 7 + 3) % STRIP.length];
+/** The symbols a reel can really land, as the engine draws them: WILD and BONUS on reels 2-4, no BONUS in free spins. */
+const reelStrip = (reel: number, free: boolean) => STRIP.filter(cell => cell === WILD ? reel >= 1 && reel <= 3 : cell === BONUS ? !free && reel >= 1 && reel <= 3 : true);
+const ghost = (i: number) => { const strip = reelStrip(i % REELS, false); return strip[(i * 7 + 3) % strip.length]; };
+/** The three open rows before the first spin: symbols those reels hold, paying nothing. */
+const OPENING = [...Array(15).fill(HIDDEN), 'K', 'CRACKER', 'A', 'PEACH', '9', 'DRUM', 'J', 'WILD', '10', 'QUICK', 'Q', 'BONUS', 'COIN', 'INGOT', 'K'];
 const cash = (n: number) => n.toFixed(2);
 const quickPay = (quick: number) => quick < 3 ? 0 : QUICK_PAYS[Math.min(quick, 9) - 3];
 function wayWins(screen: string[]) {
-  const wins: { symbol: string; cells: number[]; pays: number }[] = [];
+  const wins: { symbol: string; reels: number; ways: number; cells: number[]; pays: number }[] = [];
   for (const [symbol, pays] of Object.entries(PAYS)) {
     let ways = 1, reels = 0;
     const cells: number[] = [];
@@ -50,7 +54,7 @@ function wayWins(screen: string[]) {
       if (!on.length) break;
       ways *= on.length; reels++; cells.push(...on);
     }
-    if (reels >= 3) wins.push({ symbol, cells, pays: pays[reels - 3] * ways });
+    if (reels >= 3) wins.push({ symbol, reels, ways, cells, pays: pays[reels - 3] * ways });
   }
   return wins;
 }
@@ -76,12 +80,15 @@ export function NativeQuickHit({ game, token, userId, initialBalance, onClose, o
   const [stake, setStake] = useState(game.minStake), [wallet, setWallet] = useState(initialBalance);
   const [pending, setPending] = useState<PendingBet | null>(null), [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [reduced, setReduced] = useState(false);
-  const [screen, setScreen] = useState<string[]>(() => Array.from({ length: CELLS }, (_, i) => i < 15 ? HIDDEN : STRIP[(i * 5) % STRIP.length]));
+  const [screen, setScreen] = useState<string[]>(OPENING);
   const [heights, setHeights] = useState<number[]>(Array(REELS).fill(3)), [raised, setRaised] = useState<(number | null)[]>(Array(REELS).fill(null));
   const [stopped, setStopped] = useState(REELS), [lit, setLit] = useState<Set<number>>(new Set());
   const [flare, setFlare] = useState<number | null>(null), [banner, setBanner] = useState<string | null>(null);
   const [pick, setPick] = useState<Pick | null>(null), [free, setFree] = useState<{ game: number; of: number; won: number } | null>(null);
   const [meter, setMeter] = useState(0), [win, setWin] = useState<Win | null>(null), [status, setStatus] = useState('QUICK PAYS ANYWHERE');
+  // The way win on show (its badge sits on its last symbol), the paying QUICKs, and whether reel 4 decides the bonus.
+  const [way, setWay] = useState<{ cell: number; label: string } | null>(null), [quickCount, setQuickCount] = useState(0), [tease, setTease] = useState(false);
+  const openAll = useRef(false);
   const alive = useRef(true), lock = useRef(false), picked = useRef<((box: number | null) => void) | null>(null);
   const pop = useRef(new Animated.Value(0)).current, slam = useRef(new Animated.Value(0)).current, streak = useRef(new Animated.Value(0)).current;
   useEffect(() => {
@@ -91,48 +98,71 @@ export function NativeQuickHit({ game, token, userId, initialBalance, onClose, o
     return () => { alive.current = false; picked.current?.(null); };
   }, [userId]);
   const play = usePace(game), wait = play.pace.wait;
+  // The operator's reel timing (Admin → Games → Gameplay), as on the website.
+  const spinMs = game.settings?.pacing?.spinMs ?? 900, reelStopMs = game.settings?.pacing?.reelStopMs ?? 250;
   async function show(text: string, ms: number) {
     setBanner(text); slam.setValue(0);
     Animated.spring(slam, { toValue: 1, friction: 4, tension: 110, useNativeDriver: true }).start();
     await wait(ms); setBanner(null);
   }
 
-  /** One screen: the curtains lift, the reels land left to right, then ways and QUICKs pay. Returns what it paid. */
-  async function playScreen(cells: string[], stakeOf: number, freeSpin: boolean, first: boolean) {
-    setLit(new Set()); setFlare(null);
-    if (!first) { setStopped(0); sound.play('spin'); }
+  /** One screen: the curtains lift, the reels land left to right, then ways and QUICKs pay. Returns what it paid; the WIN meter, at `before`, takes it as it flares. */
+  async function playScreen(cells: string[], stakeOf: number, freeSpin: boolean, before: number) {
+    setLit(new Set()); setFlare(null); setWay(null); setQuickCount(0);
+    if (freeSpin) { setStopped(0); sound.play('spin'); }
     const rows = heightsOf(cells);
     if (freeSpin) { setRaised(rows.map(h => h > 3 ? h : null)); await wait(420); }
-    setHeights(rows); setScreen(cells); await wait(first ? 650 : 420);
-    for (let reel = 1; reel <= REELS; reel++) { if (!alive.current) return 0; setStopped(reel); sound.play('reel-land'); await wait(first ? 200 : 140); }
+    setHeights(rows); setScreen(cells); await wait(freeSpin ? Math.min(spinMs, 800) : spinMs);
+    for (let reel = 1; reel <= REELS; reel++) {
+      if (!alive.current) return 0;
+      // With BONUS on reels 2 and 3, reel 4 runs on a moment longer, glowing: the screen was settled before it moved.
+      if (reel === 4 && !freeSpin && [1, 2].every(r => cells.some((cell, i) => i % REELS === r && cell === BONUS))) {
+        setTease(true); setStatus('ONE MORE BONUS STARTS THE FREE SPINS'); sound.play('tease'); await wait(1200); setTease(false); setStatus('GOOD LUCK!');
+        if (!alive.current) return 0;
+      }
+      setStopped(reel); sound.play('reel-land'); await wait(reelStopMs);
+    }
     setRaised(Array(REELS).fill(null));
-    const wins = wayWins(cells), quick = cells.filter(cell => cell === QUICK).length;
+    const wins = wayWins(cells).sort((a, b) => b.pays - a.pays), quick = cells.filter(cell => cell === QUICK).length;
     const quickWin = quickPay(quick) * stakeOf, total = wins.reduce((sum, w) => sum + w.pays, 0) * stakeOf + quickWin;
     const quickCells = quickWin > 0 ? cells.map((cell, i) => cell === QUICK ? i : -1).filter(i => i >= 0) : [];
     if (quickWin > 0) {
-      setLit(new Set(quickCells)); sound.play('chime'); feel('heavy');
-      if (quick >= 5) { sound.play('bigwin'); await show(`${Math.min(quick, 9)} QUICK HIT`, 1500); } else await wait(650);
+      setLit(new Set(quickCells)); setQuickCount(quick); setStatus(`${quick} QUICKS · ${cash(quickWin)}`); sound.play('chime'); feel('heavy');
+      if (quick >= 5) { sound.play('bigwin'); await show(`${Math.min(quick, 9)} QUICK HIT`, 1500); } else await wait(800);
     }
     if (total > 0) {
-      setLit(new Set([...wins.flatMap(w => w.cells), ...quickCells])); setFlare(total);
+      setLit(new Set([...wins.flatMap(w => w.cells), ...quickCells])); setFlare(total); setMeter(before + total);
       pop.setValue(0); streak.setValue(0);
       Animated.parallel([
         Animated.spring(pop, { toValue: 1, friction: 4, tension: 120, useNativeDriver: true }),
         Animated.timing(streak, { toValue: 1, duration: 450, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
       ]).start();
-      sound.play('coins'); setStatus(`WIN ${cash(total)}`); feel('select'); await wait(1500); setFlare(null);
+      sound.play('coins'); setStatus(`WIN ${cash(total)}`); feel('select'); await wait(1400); setFlare(null);
+      // Then each symbol's ways in turn, the best first, with what they paid.
+      for (const w of wins.slice(0, freeSpin ? 2 : 5)) {
+        if (!alive.current) return total;
+        const label = cash(w.pays * stakeOf);
+        setLit(new Set(w.cells)); setWay({ cell: Math.max(...w.cells.filter(cell => cell % REELS === w.reels - 1)), label });
+        setStatus(`${w.reels} × ${w.symbol} · ${w.ways} ${w.ways === 1 ? 'WAY' : 'WAYS'} · ${label}`); feel('select');
+        await wait(freeSpin || wins.length > 3 ? 650 : 900);
+      }
+      setWay(null);
     }
     return total;
   }
 
-  /** The pick screen: each tap (or the timer) opens a box with the next number the round found. */
+  /** The pick screen: each tap (or the timer) opens a box with the next number the round found. OPEN ALL opens the rest at once. */
   async function playPick(picks: number[]) {
     setPick({ found: Array(BOXES).fill(null), counts: {}, won: null });
+    let tapped = false;
+    openAll.current = false;
     for (let i = 0; i < picks.length; i++) {
       const chosen = await new Promise<number | null>(resolve => {
-        const timer = setTimeout(() => { picked.current = null; resolve(null); }, reduced ? 50 : 4000);
-        picked.current = box => { clearTimeout(timer); picked.current = null; resolve(box); };
+        picked.current = resolve;
+        // With nobody picking, the boxes after the first come sooner.
+        void wait(openAll.current ? 100 : i > 0 && !tapped ? 900 : 4000).then(() => resolve(null));
       });
+      picked.current = null; tapped = chosen !== null;
       if (!alive.current) return;
       setPick(previous => {
         if (!previous) return previous;
@@ -162,7 +192,7 @@ export function NativeQuickHit({ game, token, userId, initialBalance, onClose, o
       await clearPending(userId); setPending(null);
       if (!alive.current) return;
       const base = data.symbols.slice(0, CELLS);
-      let running = await playScreen(base, data.stake, false, true);
+      let running = await playScreen(base, data.stake, false, 0);
       setMeter(running);
       if (data.symbols[CELLS]?.startsWith('PICK:')) {
         const picks = data.symbols[CELLS].slice(5).split(',').map(Number), spins = Number(data.symbols[CELLS + 1].slice(5));
@@ -174,7 +204,7 @@ export function NativeQuickHit({ game, token, userId, initialBalance, onClose, o
         for (let g = 0; g < spins; g++) {
           if (!alive.current) return;
           setFree({ game: g + 1, of: spins, won }); setStatus(`FREE SPIN ${g + 1} / ${spins}`);
-          const paid = await playScreen(data.symbols.slice(CELLS + 2 + g * CELLS, CELLS + 2 + (g + 1) * CELLS), data.stake, true, false);
+          const paid = await playScreen(data.symbols.slice(CELLS + 2 + g * CELLS, CELLS + 2 + (g + 1) * CELLS), data.stake, true, running);
           won += paid; running += paid; setMeter(running); setFree({ game: g + 1, of: spins, won });
           await wait(300);
         }
@@ -192,7 +222,7 @@ export function NativeQuickHit({ game, token, userId, initialBalance, onClose, o
       if (!pending && e instanceof ApiError && [400, 401, 403, 404, 422, 429].includes(e.status)) await clearPending(userId).then(() => setPending(null)).catch(() => {});
       feel('warn'); setStatus('QUICK PAYS ANYWHERE');
       setError(`${e instanceof Error ? e.message : 'Unable to play'}${submitted ? ' If a bet is pending, use Recover with the same request ID.' : ''}`);
-    } finally { lock.current = false; if (alive.current) { setBusy(false); setStopped(REELS); setPick(null); } }
+    } finally { lock.current = false; if (alive.current) { setBusy(false); setStopped(REELS); setPick(null); setTease(false); setWay(null); setFree(null); } }
   }
 
   const shownStake = pending ? pending.stake : stake, ways = heights.reduce((p, h) => p * h, 1);
@@ -215,6 +245,8 @@ export function NativeQuickHit({ game, token, userId, initialBalance, onClose, o
         <View style={q.boxes}>{pick.found.map((value, box) => <Pressable key={box} accessibilityRole="button" accessibilityLabel={value === null ? `Box ${box + 1}` : `${value} spins`}
           disabled={value !== null || pick.won !== null} onPress={() => picked.current?.(box)} style={[q.box, value !== null && q.boxOpen, value !== null && value === pick.won && q.boxWon]}>
           <Text style={[q.boxText, value !== null && q.boxTextOpen]}>{value ?? '?'}</Text></Pressable>)}</View>
+        <Pressable accessibilityRole="button" disabled={pick.won !== null} onPress={() => { openAll.current = true; picked.current?.(null); }} style={[q.openAll, pick.won !== null && { opacity: .4 }]}>
+          <Text style={q.openAllText}>OPEN ALL</Text></Pressable>
       </View>}
       <WinCelebration win={win} /><BigWin win={win} />
     </>}
@@ -229,16 +261,16 @@ export function NativeQuickHit({ game, token, userId, initialBalance, onClose, o
     </>}>
     {stage => {
       const side = Math.min(170, stage.width * .26), lid = 26;
-      const cell = Math.max(24, Math.floor(Math.min((stage.height - lid - 24) / ROWS, (stage.width - side - 70) / (REELS * 1.12))));
+      const cell = Math.max(24, Math.floor(Math.min((stage.height - lid - 24) / ROWS, (stage.width - side - 70) / (REELS * 1.3))));
       return <View style={q.stage}>
         <View style={[q.side, { width: side }]}>
           {[9, 8, 7, 6, 5].map((n, k) => <View key={n} style={[q.rung, { width: side * (1 - k * .04) }]}>
-            <LinearGradient colors={['#b0101a', '#5a0408']} style={StyleSheet.absoluteFill} />
+            <LinearGradient colors={Math.min(quickCount, 9) === n ? ['#ffb21a', '#c04a0a'] : ['#b0101a', '#5a0408']} style={StyleSheet.absoluteFill} />
             <View style={q.rungBall}><Text style={q.rungCount}>{n}</Text></View>
             <Image source={ART.QUICK} style={{ width: 34, height: 20 }} resizeMode="contain" />
             <Text style={[q.rungPay, n === 9 && { color: '#ffe066' }]} numberOfLines={1} adjustsFontSizeToFit>{cash(quickPay(n) * shownStake)}</Text>
           </View>)}
-          {free ? <View style={q.free}><Text style={q.freeLabel}>FREE SPIN</Text><Text style={q.freeCount}>{free.game} / {free.of}</Text><Text style={q.freeWon}>{cash(free.won)}</Text></View>
+          {free ? <View style={q.free}><Text style={q.freeLabel}>FREE SPIN</Text><View style={q.freeRow}><Text style={q.freeCount}>{free.game} / {free.of}</Text><Text style={q.freeWon}>{cash(free.won)}</Text></View></View>
             : <Text style={q.message}>{`FREE SPINS\nUP TO ${'7,776'} WAYS`}</Text>}
         </View>
         <View>
@@ -247,7 +279,7 @@ export function NativeQuickHit({ game, token, userId, initialBalance, onClose, o
             {Array.from({ length: REELS }, (_, reel) => {
               const hidden = ROWS - heights[reel];
               return <View key={reel}>
-                <SpinReel index={reel} size={cell} width={cell * 1.12} reduced={reduced} strip={STRIP} spinning={busy && stopped <= reel}
+                <SpinReel index={reel} size={cell} width={cell * 1.3} reduced={reduced} strip={reelStrip(reel, !!free)} spinning={busy && stopped <= reel} tease={tease && reel === 3}
                   cells={Array.from({ length: ROWS }, (_, row) => { const i = row * REELS + reel; return row < hidden || screen[i] === HIDDEN ? ghost(i) : screen[i]; })}
                   dim={lit.size > 0} special={symbol => symbol === QUICK || symbol === BONUS || symbol === WILD}
                   lit={row => lit.has(row * REELS + reel) ? '#ffd84a' : null} style={{ backgroundColor: '#1a0624' }}
@@ -257,6 +289,8 @@ export function NativeQuickHit({ game, token, userId, initialBalance, onClose, o
                 {raised[reel] !== null && <View pointerEvents="none" style={q.raise}><Text style={q.raiseText}>{raised[reel]}</Text></View>}
               </View>;
             })}
+            {way && <View pointerEvents="none" style={[q.wayBadge, { left: 5 + (way.cell % REELS) * (cell * 1.3 + 3), width: cell * 1.3, top: 5 + (Math.floor(way.cell / REELS) + 1) * cell - 20 }]}>
+              <Text style={q.wayText} numberOfLines={1} adjustsFontSizeToFit>{way.label}</Text></View>}
             {flare !== null && <View pointerEvents="none" style={q.flareWrap}>
               <Animated.View style={[q.streak, { opacity: streak.interpolate({ inputRange: [0, .6, 1], outputRange: [0, 1, .8] }), transform: [{ scaleX: streak }] }]}>
                 <LinearGradient colors={['#ffb21a00', '#fff8d0', '#ffb21a00']} start={{ x: 0, y: .5 }} end={{ x: 1, y: .5 }} style={StyleSheet.absoluteFill} />
@@ -278,9 +312,10 @@ const q = StyleSheet.create({
   rungCount: { color: '#fff', fontSize: 14, fontWeight: '900' },
   rungPay: { flex: 1, color: '#fff', fontSize: 15, fontWeight: '900', textAlign: 'right', fontVariant: ['tabular-nums'] },
   message: { marginTop: 6, color: '#ffe9a0', fontSize: 14, fontWeight: '900', textAlign: 'center', lineHeight: 18 },
-  free: { marginTop: 6, alignItems: 'center', padding: 8, borderRadius: 12, borderWidth: 2, borderColor: '#ffd84a', backgroundColor: '#000000aa' },
-  freeLabel: { color: '#ffd84a', fontSize: 11, fontWeight: '900', letterSpacing: 2 },
-  freeCount: { color: '#fff', fontSize: 24, fontWeight: '900' },
+  free: { marginTop: 4, alignItems: 'center', paddingVertical: 2, paddingHorizontal: 8, borderRadius: 12, borderWidth: 2, borderColor: '#ffd84a', backgroundColor: '#000000aa' },
+  freeRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  freeLabel: { color: '#ffd84a', fontSize: 10, fontWeight: '900', letterSpacing: 2 },
+  freeCount: { color: '#fff', fontSize: 18, fontWeight: '900' },
   freeWon: { color: '#7aff8a', fontSize: 16, fontWeight: '900' },
   lid: { borderTopLeftRadius: 60, borderTopRightRadius: 60, borderBottomLeftRadius: 8, borderBottomRightRadius: 8, borderWidth: 2, borderColor: '#ffb84a', alignItems: 'center' },
   lidKnob: { position: 'absolute', top: -12, width: 70, height: 16, borderTopLeftRadius: 35, borderTopRightRadius: 35, backgroundColor: '#e8701a', borderWidth: 2, borderBottomWidth: 0, borderColor: '#ffb84a' },
@@ -292,6 +327,8 @@ const q = StyleSheet.create({
   hem: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 4, backgroundColor: '#ffd84a99' },
   raise: { position: 'absolute', top: 4, alignSelf: 'center', width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: '#e8701a', borderWidth: 2, borderColor: '#fff3b0', zIndex: 5 },
   raiseText: { color: '#fff', fontSize: 16, fontWeight: '900' },
+  wayBadge: { position: 'absolute', height: 20, borderRadius: 10, borderWidth: 2, borderColor: '#ffd84a', backgroundColor: '#0a0414e8', alignItems: 'center', justifyContent: 'center', zIndex: 6 },
+  wayText: { color: '#fff', fontSize: 12, fontWeight: '900', fontVariant: ['tabular-nums'] },
   flareWrap: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
   streak: { position: 'absolute', left: -20, right: -20, height: '30%' },
   flare: { color: '#ffd84a', fontWeight: '900', fontStyle: 'italic', textShadowColor: '#6a2a00', textShadowRadius: 10, textShadowOffset: { width: 0, height: 4 } },
@@ -306,6 +343,8 @@ const q = StyleSheet.create({
   ticks: { flexDirection: 'row', gap: 3 },
   tick: { width: 10, height: 10, borderRadius: 5, backgroundColor: '#ffffff33' },
   tickOn: { backgroundColor: '#7aff5a' },
+  openAll: { minHeight: 44, paddingHorizontal: 26, borderRadius: 22, borderWidth: 2, borderColor: '#ffd84a', backgroundColor: '#3a0206', justifyContent: 'center' },
+  openAllText: { color: '#ffd84a', fontSize: 14, fontWeight: '900', letterSpacing: 1 },
   boxes: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8, maxWidth: 480 },
   box: { width: 64, height: 64, borderRadius: 10, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: '#ffd84a', backgroundColor: '#2a3ac8' },
   boxOpen: { backgroundColor: '#f0c060' },
