@@ -146,7 +146,9 @@ export function NativeGemSweep({ game, token, initialBalance, onClose, onSettled
       const next = await step();
       if (!alive.current) return;
       setPending(null);
-      if (next.balance != null) setWallet(w => ({ ...(w ?? { currency: next.currency ?? 'USD' }), balance: next.balance!, currency: next.currency ?? w?.currency ?? 'USD' }));
+      // The balance of a finished round waits until the board is shown.
+      const showBalance = () => { if (next.balance != null) setWallet(w => ({ ...(w ?? { currency: next.currency ?? 'USD' }), balance: next.balance!, currency: next.currency ?? w?.currency ?? 'USD' })); };
+      if (next.status !== 'SETTLED') showBalance();
       const turned = next.picks.length > (before?.picks.length ?? 0);
       setRevealed(false);
       setRound(next);
@@ -158,7 +160,7 @@ export function NativeGemSweep({ game, token, initialBalance, onClose, onSettled
       if (next.status === 'SETTLED') {
         await wait(turned ? (next.hit != null ? 150 : 400) : 0);
         if (!alive.current) return;
-        setRevealed(true);
+        setRevealed(true); showBalance();
         void settled(next);
       }
     } catch (cause) {

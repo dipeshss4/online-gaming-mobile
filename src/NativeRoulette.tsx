@@ -1,7 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, Easing, Image, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { randomUUID } from 'expo-crypto';
-import { LinearGradient } from 'expo-linear-gradient';
 import { ApiError, Balance, Game, PlayResult, request } from './api';
 import { PendingBet, readPending, savePending, clearPending } from './pendingBet';
 import { s } from './styles';
@@ -11,6 +10,7 @@ import { Win, WinCelebration } from './WinCelebration';
 import { BigWin } from './fx/BigWin';
 import { sound } from './sound';
 import { GameShell, PayRow, Rules } from './GameShell';
+import { playOut, usePace } from './playControls';
 
 const order = [0,32,15,19,4,21,2,25,17,34,6,27,13,36,11,30,8,23,10,5,24,16,33,1,20,14,31,9,22,18,29,7,28,12,35,3,26];
 const red = new Set([1,3,5,7,9,12,14,16,18,19,21,23,25,27,30,32,34,36]);
@@ -23,9 +23,17 @@ const ROTOR = require('../assets/roulette/ROTOR.png'), BOWL = require('../assets
 const TRACK = .425, POCKET = .2735, BALL_SIZE = .034, STEP = 360 / 37;
 const outside = ['red','black','odd','even','low','high','dozen-1','dozen-2','dozen-3'];
 const label = (key:string) => ({low:'1–18',high:'19–36','dozen-1':'1st 12','dozen-2':'2nd 12','dozen-3':'3rd 12'}[key] || key.replace('number-','').toUpperCase());
+type Chip = { key: string; cents: number };
+const sum = (chips: Chip[]) => chips.reduce((a, b) => a + b.cents, 0);
+const ticketOf = (chips: Chip[]) => chips.reduce<Record<string, number>>((all, c) => ({ ...all, [c.key]: (all[c.key] || 0) + c.cents }), {});
+/** What each spot was paid, in cents, from the round's own breakdown: MULTI:…, then spot:stake:paid for each. */
+const paidSpots = (symbols: string[]) => {
+  const at = symbols.findIndex(symbol => symbol.startsWith('MULTI:'));
+  return Object.fromEntries(at < 0 ? [] : symbols.slice(at + 1).map(item => item.split(':')).filter(([, , paid]) => Number(paid) > 0).map(([spot, , paid]) => [spot, Math.round(Number(paid) * 100)]));
+};
 export function NativeRoulette({game,token,userId,initialBalance,onClose,onSettled}:{game:Game;token:string;userId:string;initialBalance:Balance|null;onClose:()=>void;onSettled:()=>void}) {
   // Ticket amounts are integer cents; only convert at the API boundary.
-  const [ticket,setTicket]=useState<Record<string,number>>({}),[chip,setChip]=useState(Math.round(game.minStake*100));
+  const [placed,showPlaced]=useState<Chip[]>([]),[last,setLast]=useState<Chip[]>([]),[chip,setChip]=useState(Math.round(game.minStake*100));
   const [pending,setPending]=useState<PendingBet|null>(null),[ready,setReady]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState('');
   const [result,setResult]=useState<PlayResult|null>(null),[wallet,setWallet]=useState(initialBalance),[reduced,setReduced]=useState(false);
   const [win,setWin]=useState<Win|null>(null);
@@ -33,17 +41,31 @@ export function NativeRoulette({game,token,userId,initialBalance,onClose,onSettl
   // The rotor's turn, the ball's angle against the rotor (it runs the other way) and its distance from the centre.
   const rotation=useRef(new Animated.Value(0)).current,rel=useRef(new Animated.Value(0)).current,radius=useRef(new Animated.Value(POCKET)).current;
   const at=useRef({w:0,rel:0});
-  const total=Object.values(ticket).reduce((a,b)=>a+b,0);
+  const play=usePace(game);
+  // After a round the felt still shows its chips, what they were paid and which lost, until the next chip is placed.
+  const total=sum(placed),onTable=result?last:placed,ticket=ticketOf(onTable),paid:Record<string,number>=result?paidSpots(result.symbols):{};
+  const limit=Math.round(Math.min(game.maxStake,1000)*100);
+  // The chips as they are this instant: taps can come faster than the screen redraws, and neither the next chip nor
+  // the bet that is sent may miss one.
+  const now=useRef<Chip[]>([]),setPlaced=(chips:Chip[])=>{now.current=chips;showPlaced(chips);};
+  /** Puts these chips on the felt, if the table's limit and the balance allow. */
+  function put(chips:Chip[]){
+    if(locked.current||busy||pending)return;
+    if(sum(chips)>limit){setError('This ticket exceeds the game stake limit.');return;}
+    if(wallet&&sum(chips)>Math.round(wallet.balance*100)){setError('Insufficient available balance.');return;}
+    sound.play('tap');setError('');setResult(null);setWin(null);setPlaced(chips);
+  }
   useEffect(()=>{alive.current=true;readPending(userId).then(p=>{if(alive.current){setPending(p);setReady(true);}}).catch(()=>setError('Cannot read saved bet. Play is locked.'));AccessibilityInfo.isReduceMotionEnabled().then(setReduced);const l=AccessibilityInfo.addEventListener('reduceMotionChanged',setReduced);return()=>{alive.current=false;l.remove();rotation.stopAnimation();rel.stopAnimation();radius.stopAnimation();};},[]);
-  function add(key:string){if(busy||pending)return;sound.play('tap');setError('');setTicket(prev=>{const next=(prev[key]||0)+chip;const sum=Object.values(prev).reduce((a,b)=>a+b,0)+chip;if(next>Math.round(game.maxStake*100)||sum>Math.round(Math.min(game.maxStake,1000)*100)){setError('This ticket exceeds the game stake limit.');return prev;}return {...prev,[key]:next};});}
+  const add=(key:string)=>put([...now.current,{key,cents:chip}]);
   async function spin(){
     if(locked.current||!ready||(pending&&pending.gameCode!==game.code))return;
+    const total=sum(now.current);
     if(!pending&&(!total||total<game.minStake*100)){setError('Add at least one bet before spinning.');return;}
     if(!pending&&(!wallet||total>Math.round(wallet.balance*100))){setError('Insufficient available balance.');return;}
-    locked.current=true;setBusy(true);setError('');setResult(null);setWin(null);
+    locked.current=true;play.pace.begin();setBusy(true);setError('');setResult(null);setWin(null);const mine=now.current;
     let sent=false;
     try{
-      const bet:PendingBet=pending||{gameCode:game.code,requestId:randomUUID(),stake:total/100,selections:Object.entries(ticket).sort(([a],[b])=>a.localeCompare(b)).map(([selection,cents])=>({selection,stake:cents/100}))};
+      const bet:PendingBet=pending||{gameCode:game.code,requestId:randomUUID(),stake:sum(mine)/100,selections:Object.entries(ticketOf(mine)).sort(([a],[b])=>a.localeCompare(b)).map(([selection,cents])=>({selection,stake:cents/100}))};
       if(!bet.selections?.length)throw new Error('Saved request is not a roulette ticket. Reconcile it before playing.');
       await savePending(userId,bet);setPending(bet);sent=true;
       const data=await request<PlayResult>(`/api/games/${encodeURIComponent(game.code)}/play`,token,{requestId:bet.requestId,stake:bet.stake,selections:bet.selections});
@@ -53,47 +75,53 @@ export function NativeRoulette({game,token,userId,initialBalance,onClose,onSettl
       // The rotor eases round clockwise while the ball runs anticlockwise on the track, drops over the deflectors,
       // bounces between the frets and comes to rest in the server's pocket, riding round with the rotor.
       sound.play('spin');
-      const ms=reduced?0:5200, pocket=order.indexOf(number)*STEP, w0=at.current.w, rel0=at.current.rel;
+      const pocket=order.indexOf(number)*STEP, w0=at.current.w, rel0=at.current.rel;
       const wEnd=w0+360*2+137, relEnd=rel0-360*7-(((rel0-pocket)%360)+360)%360;
       radius.setValue(TRACK);
-      await new Promise<void>(resolve=>Animated.parallel([
-        Animated.timing(rotation,{toValue:wEnd,duration:ms,easing:Easing.out(Easing.cubic),useNativeDriver:true}),
-        Animated.timing(rel,{toValue:relEnd,duration:ms,easing:Easing.out(Easing.poly(2.2)),useNativeDriver:true}),
-        Animated.sequence([Animated.delay(ms*.55),Animated.timing(radius,{toValue:POCKET+.02,duration:ms*.15,easing:Easing.out(Easing.quad),useNativeDriver:true}),
-          Animated.timing(radius,{toValue:POCKET,duration:ms*.3,easing:Easing.bounce,useNativeDriver:true})]),
-      ]).start(()=>resolve()));
+      const to=(value:Animated.Value,toValue:number,duration:number,easing:(t:number)=>number)=>Animated.timing(value,{toValue,duration,easing,useNativeDriver:true});
+      // STOP drops the ball straight into the same pocket.
+      await playOut(play.pace,reduced?1:5200,ms=>Animated.parallel([
+        to(rotation,wEnd,ms,Easing.out(Easing.cubic)),to(rel,relEnd,ms,Easing.out(Easing.poly(2.2))),
+        Animated.sequence([Animated.delay(ms*.55),to(radius,POCKET+.02,ms*.15,Easing.out(Easing.quad)),to(radius,POCKET,ms*.3,Easing.bounce)]),
+      ]),()=>Animated.parallel([to(rotation,wEnd,450,Easing.out(Easing.quad)),to(rel,relEnd,450,Easing.out(Easing.quad)),to(radius,POCKET,450,Easing.in(Easing.quad))]));
       at.current={w:wEnd,rel:relEnd};sound.play('reel-land');
       if(!alive.current)return;
-      await clearPending(userId);setPending(null);setResult(data);setWallet({...wallet,balance:data.balance,currency:data.currency});setTicket({});
+      await clearPending(userId);setPending(null);setResult(data);setWallet({...wallet,balance:data.balance,currency:data.currency});if(mine.length)setLast(mine);else setLast((bet.selections??[]).map(x=>({key:x.selection,cents:Math.round(x.stake*100)})));setPlaced([]);
       feel(data.payout>0?'win':'tap');sound.result(data.payout>0?data.multiplier:0);
-      if(data.payout>0)setWin({payout:data.payout,stake:data.stake,multiplier:data.multiplier,currency:data.currency,id:data.betId});
+      play.pace.report({payout:data.payout,stake:data.stake,multiplier:data.multiplier});
+      // Getting no more than the bet back is not a win to celebrate.
+      if(data.payout>data.stake)setWin({payout:data.payout,stake:data.stake,multiplier:data.multiplier,currency:data.currency,id:data.betId});
       onSettled();
     }catch(e){if(!alive.current)return;if(!pending&&e instanceof ApiError&&[400,401,403,404,422,429].includes(e.status))await clearPending(userId).then(()=>setPending(null)).catch(()=>{});setError(`${e instanceof Error?e.message:'Unable to spin'}${sent?' Recover uses the same ticket ID, not a new bet.':''}`);onSettled();}
     finally{locked.current=false;if(alive.current)setBusy(false);}
   }
   // A table square: tap to add the chip. Its stake shows on it; the ticket is the squares with chips.
-  const square=(key:string,w:number,h:number,text=label(key))=><Tap key={key} accessibilityRole="button" accessibilityLabel={`Bet ${label(key)}`} disabled={busy||!!pending} onPress={()=>add(key)}
-    style={[r.square,{width:w,height:h,backgroundColor:key.startsWith('number-')?color(Number(key.slice(7))):'#144837'},!!ticket[key]&&r.squareOn]}>
+  const square=(key:string,w:number,h:number,text=label(key))=><Tap key={key} accessibilityRole="button" accessibilityLabel={`Bet ${label(key)}`} accessibilityState={{disabled:busy||!!pending}} onPress={()=>add(key)}
+    style={[r.square,{width:w,height:h,backgroundColor:key.startsWith('number-')?color(Number(key.slice(7))):'#144837'},!!ticket[key]&&r.squareOn,!!paid[key]&&r.squarePaid]}>
     <Text style={[r.number,{fontSize:Math.max(11,Math.min(16,h*.38))}]} numberOfLines={1} adjustsFontSizeToFit>{text}</Text>
-    {!!ticket[key]&&<View style={r.chipOn}><Text style={r.chipOnText}>{(ticket[key]/100).toFixed(ticket[key]%100?2:0)}</Text></View>}
+    {!!paid[key]&&<Text style={r.paid} numberOfLines={1}>+{(paid[key]/100).toFixed(2)}</Text>}
+    {!!ticket[key]&&!paid[key]&&<View style={[r.chipOn,!!result&&r.chipLost]}><Text style={r.chipOnText}>{(ticket[key]/100).toFixed(ticket[key]%100?2:0)}</Text></View>}
   </Tap>;
   const chips=[...new Set([game.minStake,1,5,10,25])].filter(n=>n>=game.minStake&&n<=game.maxStake);
   const number=result?Number(result.symbols[0]):null;
   // On an upright phone the chips take the console's first row, so the table keeps the height.
   const window=useWindowDimensions(), upright=window.height>window.width&&window.width<600;
-  const status=busy?'NO MORE BETS · WHEEL SPINNING':result?`${number} ${number===0?'GREEN':red.has(number!)?'RED':'BLACK'} · ${result.payout>0?`WIN ${result.payout.toFixed(2)}`:'NO WIN'}`:total?`TICKET ${(total/100).toFixed(2)} · ${Object.keys(ticket).length} BETS`:'TAP THE TABLE TO PLACE CHIPS';
+  const status=busy?'NO MORE BETS · WHEEL SPINNING':result?`${number} ${number===0?'GREEN':red.has(number!)?'RED':'BLACK'} · ${result.payout>result.stake?`WIN ${result.payout.toFixed(2)}`:result.payout>0?`${result.payout.toFixed(2)} BACK OF ${result.stake.toFixed(2)}`:'NO WIN'}`:total?`TICKET ${(total/100).toFixed(2)} · ${Object.keys(ticket).length} ${Object.keys(ticket).length===1?'BET':'BETS'}`:'TAP THE TABLE TO PLACE CHIPS';
   return <GameShell game={game} balance={wallet} onBack={onClose} backDisabled={busy} status={status}
     notice={error?<Text accessibilityRole="alert" style={s.error}>{error}</Text>:pending&&!busy?`Pending ticket: ${pending.gameCode} · ${pending.stake.toFixed(2)}.${pending.gameCode!==game.code?' Open that game to recover it.':' SPIN resends this exact ticket.'}`:undefined}
     overlay={<><WinCelebration win={win}/><BigWin win={win}/></>}
     info={<>{game.engine?.paytable?.map((p,i)=><PayRow key={i} label={p.label} pays={`${p.multiplier}×`}/>)}<Text style={s.small}>One spin settles every chip together. Returns include stakes. Zero loses every outside bet.</Text><Rules rules={game.engine?.rules}/></>}
-    controls={<>
-      <View style={[r.chips, upright && { flexBasis: '100%', justifyContent: 'center', flexWrap: 'nowrap' }]} accessibilityLabel="Chip value">{chips.map((n,i)=><Tap key={n} accessibilityRole="button" accessibilityLabel={`Chip ${n}`} accessibilityState={{selected:chip===Math.round(n*100)}} disabled={busy||!!pending} onPress={()=>setChip(Math.round(n*100))}
+    play={{...play,stake:pending?.stake??total/100,rules:{...play.rules,autoplay:{...play.rules.autoplay,enabled:false}}}}
+    win={(result?.payout??0).toFixed(2)}
+    spin={{busy,label:pending?'RECOVER':'SPIN',accessibilityLabel:pending?'Recover ticket':'Spin',onPress:spin,disabled:busy||!ready||(!pending&&!total)||(!!pending&&pending.gameCode!==game.code)}}
+    bet={<View style={r.bets}>
+      <View style={r.chips} accessibilityLabel="Chip value">{chips.map((n,i)=><Tap key={n} accessibilityRole="button" accessibilityLabel={`Chip ${n}`} accessibilityState={{selected:chip===Math.round(n*100)}} disabled={busy||!!pending} onPress={()=>{sound.play('tap');setChip(Math.round(n*100));}}
         style={[r.chip,{backgroundColor:CHIP_COLORS[i%CHIP_COLORS.length]},chip===Math.round(n*100)&&r.chipSelected]}><Text style={r.chipText}>{n}</Text></Tap>)}</View>
-      <Tap haptic="select" accessibilityLabel="Clear ticket" disabled={busy||!!pending||!total} onPress={()=>setTicket({})} style={[r.clear,(busy||!!pending||!total)&&{opacity:.45}]}><Text style={r.clearText}>CLEAR</Text></Tap>
-      <View style={r.total}><Text style={r.totalLabel}>BET</Text><Text style={r.totalValue}>{(pending?.stake??total/100).toFixed(2)}</Text></View>
-      <Tap haptic="heavy" accessibilityLabel={pending?'Recover ticket':'Spin'} disabled={busy||!ready||(!!pending&&pending.gameCode!==game.code)} onPress={spin} style={[r.spin,(busy||!ready)&&{opacity:.55}]}>
-        <LinearGradient colors={['#ffe45c','#ff9f1a','#d1480f']} style={StyleSheet.absoluteFill}/><Text style={r.spinText}>{busy?'…':pending?'RECOVER':'SPIN'}</Text></Tap>
-    </>}>
+      {!placed.length&&last.length>0?<Tap haptic="select" accessibilityLabel="Bet the same again" disabled={busy||!!pending} onPress={()=>put(last)} style={[r.clear,r.rebet,(busy||!!pending)&&{opacity:.45}]}><Text style={r.clearText}>REBET {(sum(last)/100).toFixed(2)}</Text></Tap>
+        :([['UNDO','Take back the last chip',()=>put(now.current.slice(0,-1))],['CLEAR','Clear ticket',()=>put([])],['×2','Double every chip',()=>put([...now.current,...now.current])]] as const).map(([text,hint,act])=>
+          <Tap key={text} haptic="select" accessibilityLabel={hint} disabled={busy||!!pending||!total} onPress={act} style={[r.clear,(busy||!!pending||!total)&&{opacity:.45}]}><Text style={r.clearText}>{text}</Text></Tap>)}
+      {!upright&&<View style={r.total}><Text style={r.totalLabel}>BET</Text><Text style={r.totalValue}>{(pending?.stake??sum(onTable)/100).toFixed(2)}</Text></View>}
+    </View>}>
     {stage=>{
       // Sideways: the wheel beside a 3 by 12 table, as on a casino felt. Upright: the felt turns on its side (12 rows of
       // three) with the wheel and the even-money bets in a column beside it, so every square stays big enough to tap.
@@ -159,15 +187,18 @@ const r=StyleSheet.create({
   number:{color:'#fff1d5',fontWeight:'800'},
   chipOn:{position:'absolute',minWidth:24,height:24,paddingHorizontal:3,borderRadius:12,backgroundColor:'#ffd23f',borderWidth:2,borderColor:'#fff',alignItems:'center',justifyContent:'center'},
   chipOnText:{color:'#3b1600',fontWeight:'900',fontSize:11},
-  chips:{flexDirection:'row',gap:6,flex:1,flexWrap:'wrap'},
-  chip:{width:46,height:46,borderRadius:23,borderWidth:3,borderStyle:'dashed',borderColor:'#ffffffaa',alignItems:'center',justifyContent:'center'},
+  bets:{flexDirection:'row',alignItems:'center',justifyContent:'center',gap:6},
+  chips:{flexDirection:'row',gap:4},
+  squarePaid:{borderColor:'#fff',borderWidth:2,backgroundColor:'#c8860a'},
+  paid:{position:'absolute',bottom:1,alignSelf:'center',color:'#fff',fontSize:11,fontWeight:'900',textShadowColor:'#000',textShadowRadius:3},
+  chipLost:{opacity:.4},
+  rebet:{minWidth:110,backgroundColor:'#144837'},
+  chip:{width:42,height:42,borderRadius:21,borderWidth:3,borderStyle:'dashed',borderColor:'#ffffffaa',alignItems:'center',justifyContent:'center'},
   chipSelected:{borderColor:'#ffd23f',borderStyle:'solid',transform:[{scale:1.1}]},
   chipText:{color:'#fff',fontWeight:'900',fontSize:14},
-  clear:{minHeight:44,paddingHorizontal:12,borderRadius:12,borderWidth:1.5,borderColor:'#e7c888',alignItems:'center',justifyContent:'center'},
-  clearText:{color:'#ffe3a1',fontWeight:'900',fontSize:12,letterSpacing:1},
-  total:{alignItems:'center',minWidth:70},
+  clear:{minHeight:44,minWidth:40,paddingHorizontal:7,borderRadius:12,borderWidth:1.5,borderColor:'#e7c888',alignItems:'center',justifyContent:'center'},
+  clearText:{color:'#ffe3a1',fontWeight:'900',fontSize:11,letterSpacing:.5},
+  total:{alignItems:'center',minWidth:52},
   totalLabel:{color:'#ff9a6a',fontSize:11,fontWeight:'900',letterSpacing:2},
   totalValue:{color:'#ffe45c',fontSize:20,fontWeight:'900'},
-  spin:{width:72,height:72,borderRadius:36,overflow:'hidden',alignItems:'center',justifyContent:'center',borderWidth:4,borderColor:'#ffe45c'},
-  spinText:{color:'#3b1600',fontWeight:'900',fontSize:18},
 });

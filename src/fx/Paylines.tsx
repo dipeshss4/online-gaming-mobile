@@ -13,7 +13,8 @@ export type ReelGeometry = { left: number; top: number; width: number; height: n
 
 const centre = (g: ReelGeometry, [reel, row]: [number, number]) => ({ x: g.left + reel * (g.width + g.gap) + g.width / 2, y: g.top + row * g.height + g.height / 2 });
 
-export function Paylines({ lines, geometry }: { lines: Payline[]; geometry: ReelGeometry }) {
+/** Redrawn only when the lines themselves change: a game counting a win up re-renders many times over the same ones. */
+export const Paylines = React.memo(function Paylines({ lines, geometry }: { lines: Payline[]; geometry: ReelGeometry }) {
   const reduced = useReducedMotion();
   const spark = useRef(new Animated.Value(0)).current, glow = useRef(new Animated.Value(0)).current;
   const key = lines.map(line => line.color + line.cells.join(':')).join('|');
@@ -54,7 +55,7 @@ export function Paylines({ lines, geometry }: { lines: Payline[]; geometry: Reel
       </React.Fragment>;
     })}
   </View>;
-}
+}, (a, b) => JSON.stringify(a) === JSON.stringify(b));
 
 const p = StyleSheet.create({
   stroke: { position: 'absolute', height: 6, borderRadius: 3, shadowOpacity: 1, shadowRadius: 8, shadowOffset: { width: 0, height: 0 }, elevation: 4, borderWidth: 1, borderColor: '#ffffffaa' },

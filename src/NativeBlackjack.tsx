@@ -115,7 +115,22 @@ export function NativeBlackjack({ game, token, initialBalance, onClose, onSettle
       if (fresh) setRound(r => r + 1);
       // A flick for every card that came out of the shoe, one after another as they slide in.
       const dealt = Math.max(1, cardsOf(next) - (fresh ? 0 : cardsOf(hand)));
-      for (let i = 0; i < dealt; i++) setTimeout(() => { if (alive.current) sound.play('card'); }, i * 280);
+      if (next.status !== 'SETTLED' || reduced) for (let i = 0; i < dealt; i++) setTimeout(() => { if (alive.current) sound.play('card'); }, i * 280);
+      // The hand is over on the server, but it is played out here first: your card, the dealer's hole card, then each card
+      // the dealer draws. Results, WIN and the balance wait for the last one, so nothing is given away.
+      if (next.status === 'SETTLED' && !reduced) {
+        const pause = (ms: number) => new Promise(resolve => setTimeout(resolve, ms)), before = fresh ? null : hand;
+        const open: View21 = { ...next, status: 'PLAYING', active: -1, actions: [], hands: next.hands.map(h => ({ ...h, result: null, payout: null })) };
+        if (!before || next.hands.some((h, i) => h.cards.length > (before.hands[i]?.cards.length ?? 0))) {
+          setHand({ ...open, dealer: next.dealer.slice(0, 1), dealerTotal: totalOf(next.dealer.slice(0, 1)), holeHidden: true });
+          sound.play('card'); await pause(before ? 650 : 1250);
+        }
+        for (let n = 2; n <= next.dealer.length && alive.current; n++) {
+          setHand({ ...open, dealer: next.dealer.slice(0, n), dealerTotal: totalOf(next.dealer.slice(0, n)), holeHidden: false });
+          sound.play('card'); await pause(620);
+        }
+        if (!alive.current) return;
+      }
       setHand(next);
       if (next.balance != null) setWallet(w => ({ ...(w ?? { currency: next.currency ?? 'USD' }), balance: next.balance!, currency: next.currency ?? w?.currency ?? 'USD' }));
       if (next.status === 'SETTLED') void settled(next);
@@ -144,7 +159,7 @@ export function NativeBlackjack({ game, token, initialBalance, onClose, onSettle
     void run(() => request<View21>(`/api/blackjack/${hand.id}/action`, token, { action, seq: hand.seq }));
   }
 
-  const status = playing
+  const status = playing && hand!.active < 0 ? (hand!.holeHidden ? 'GOOD LUCK!' : `DEALER HAS ${hand!.dealerTotal}`) : playing
     ? hand!.hands.length > 1 ? `HAND ${hand!.active + 1} OF ${hand!.hands.length} · ${totalLabel(hand!.hands[hand!.active])}` : `YOUR ${totalLabel(hand!.hands[0])} · DEALER SHOWS ${hand!.dealerTotal}`
     : hand ? 'SET YOUR BET AND DEAL AGAIN' : 'SET YOUR BET AND PRESS DEAL';
   const dealer: (string | null)[] = hand ? (hand.holeHidden ? [hand.dealer[0], null] : hand.dealer) : [];
@@ -176,7 +191,7 @@ export function NativeBlackjack({ game, token, initialBalance, onClose, onSettle
         <View style={b.row} accessibilityLabel="Dealer's hand">
           <View style={b.cards}>{dealer.map((card, i) => <View key={`${round}-d${i}-${card ?? 'back'}`} style={i ? { marginLeft: overlap } : undefined}>
             <Card card={card} width={width} reduced={reduced} flip={i === 1 && !!card}
-              delay={hand && !hand.holeHidden && i >= 2 ? (i - 1) * 420 : hand?.seq === 0 && hand.holeHidden ? i * 300 + 150 : 0} /></View>)}</View>
+              delay={hand?.seq === 0 && hand.holeHidden ? i * 300 + 150 : 0} /></View>)}</View>
           {hand && <Text style={b.total}>{hand.holeHidden ? hand.dealerTotal : totalOf(hand.dealer)}</Text>}
         </View>
         <Text style={b.arc} numberOfLines={1} adjustsFontSizeToFit>BLACKJACK PAYS 3 TO 2 · DEALER STANDS ON ALL 17s</Text>

@@ -132,7 +132,6 @@ export function NativeCoinClimb({ game, token, initialBalance, onClose, onSettle
     try {
       const next = await step();
       if (!alive.current) return;
-      if (next.balance != null) setWallet(w => ({ ...(w ?? { currency: next.currency ?? 'USD' }), balance: next.balance!, currency: next.currency ?? w?.currency ?? 'USD' }));
       const tossed = next.tosses.length > (before?.tosses.length ?? 0) ? next.tosses[next.tosses.length - 1] : null;
       if (tossed) {
         setTossing(true); sound.play('spin');
@@ -141,6 +140,8 @@ export function NativeCoinClimb({ game, token, initialBalance, onClose, onSettle
         setTossing(false);
         if (tossed.right) sound.gem(next.rung);
       }
+      // The balance moves with the coin's landing, not before it.
+      if (next.balance != null) setWallet(w => ({ ...(w ?? { currency: next.currency ?? 'USD' }), balance: next.balance!, currency: next.currency ?? w?.currency ?? 'USD' }));
       setRound(next);
       if (next.status === 'SETTLED') void settled(next, tossed);
     } catch (cause) {

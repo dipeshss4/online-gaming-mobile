@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, PanResponder, StyleSheet, Text, View } from 'react-native';
+import { Animated, Image, PanResponder, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { randomUUID } from 'expo-crypto';
 import { ApiError, Balance, Game, PlayResult, request } from './api';
@@ -18,16 +18,52 @@ import { GameShell, PayRow, Rules } from './GameShell';
  * the player rubs the spots off with a finger (any spot the finger passes over clears) or reveals it all.
  */
 export const supportsScratch = (game: Game) => ['SCRATCH_MATCH3', 'SCRATCH_LOTERIA'].includes(game.engine?.layout ?? '');
-const LOTERIA: Record<string, [string, string]> = {
-  EL_GALLO: ['🐓', 'El Gallo'], LA_DAMA: ['💃', 'La Dama'], EL_SOL: ['☀️', 'El Sol'], LA_LUNA: ['🌙', 'La Luna'], LA_ESTRELLA: ['⭐', 'La Estrella'],
-  EL_CORAZON: ['❤️', 'El Corazón'], LA_SIRENA: ['🧜‍♀️', 'La Sirena'], LA_ROSA: ['🌹', 'La Rosa'], EL_PESCADO: ['🐟', 'El Pescado'], LA_SANDIA: ['🍉', 'La Sandía'],
-  EL_ARBOL: ['🌳', 'El Árbol'], LA_CORONA: ['👑', 'La Corona'], EL_BARRIL: ['🛢️', 'El Barril'], LA_MANO: ['✋', 'La Mano'], EL_VALIENTE: ['🗡️', 'El Valiente'],
-  EL_GORRITO: ['👒', 'El Gorrito'], LA_CALAVERA: ['💀', 'La Calavera'], EL_ALACRAN: ['🦂', 'El Alacrán'], LA_BANDERA: ['🚩', 'La Bandera'], EL_MUSICO: ['🎺', 'El Músico'],
-  LA_ARANA: ['🕷️', 'La Araña'], EL_PARAGUAS: ['☂️', 'El Paraguas'], EL_NOPAL: ['🌵', 'El Nopal'], LA_CAMPANA: ['🔔', 'La Campana'],
+/** The cards and charms: our own drawings (scripts/draw-loteria.mjs). */
+const ART: Record<string, number> = {
+  EL_GALLO: require('../assets/scratch/EL_GALLO.png'),
+  LA_DAMA: require('../assets/scratch/LA_DAMA.png'),
+  EL_SOL: require('../assets/scratch/EL_SOL.png'),
+  LA_LUNA: require('../assets/scratch/LA_LUNA.png'),
+  LA_ESTRELLA: require('../assets/scratch/LA_ESTRELLA.png'),
+  EL_CORAZON: require('../assets/scratch/EL_CORAZON.png'),
+  LA_SIRENA: require('../assets/scratch/LA_SIRENA.png'),
+  LA_ROSA: require('../assets/scratch/LA_ROSA.png'),
+  EL_PESCADO: require('../assets/scratch/EL_PESCADO.png'),
+  LA_SANDIA: require('../assets/scratch/LA_SANDIA.png'),
+  EL_ARBOL: require('../assets/scratch/EL_ARBOL.png'),
+  LA_CORONA: require('../assets/scratch/LA_CORONA.png'),
+  EL_BARRIL: require('../assets/scratch/EL_BARRIL.png'),
+  LA_MANO: require('../assets/scratch/LA_MANO.png'),
+  EL_VALIENTE: require('../assets/scratch/EL_VALIENTE.png'),
+  EL_GORRITO: require('../assets/scratch/EL_GORRITO.png'),
+  LA_CALAVERA: require('../assets/scratch/LA_CALAVERA.png'),
+  EL_ALACRAN: require('../assets/scratch/EL_ALACRAN.png'),
+  LA_BANDERA: require('../assets/scratch/LA_BANDERA.png'),
+  EL_MUSICO: require('../assets/scratch/EL_MUSICO.png'),
+  LA_ARANA: require('../assets/scratch/LA_ARANA.png'),
+  EL_PARAGUAS: require('../assets/scratch/EL_PARAGUAS.png'),
+  EL_NOPAL: require('../assets/scratch/EL_NOPAL.png'),
+  LA_CAMPANA: require('../assets/scratch/LA_CAMPANA.png'),
+  STAR: require('../assets/scratch/STAR.png'),
+  CLOVER: require('../assets/scratch/CLOVER.png'),
+  HORSESHOE: require('../assets/scratch/HORSESHOE.png'),
+  DIAMOND: require('../assets/scratch/DIAMOND.png'),
 };
-const CHARM: Record<string, string> = { STAR: '★', CLOVER: '☘', HORSESHOE: 'U', DIAMOND: '◆' };
+const NAMES: Record<string, string> = {
+  EL_GALLO: 'El Gallo', LA_DAMA: 'La Dama', EL_SOL: 'El Sol', LA_LUNA: 'La Luna', LA_ESTRELLA: 'La Estrella', EL_CORAZON: 'El Corazón', LA_SIRENA: 'La Sirena', LA_ROSA: 'La Rosa', EL_PESCADO: 'El Pescado', LA_SANDIA: 'La Sandía', EL_ARBOL: 'El Árbol', LA_CORONA: 'La Corona', EL_BARRIL: 'El Barril', LA_MANO: 'La Mano', EL_VALIENTE: 'El Valiente', EL_GORRITO: 'El Gorrito', LA_CALAVERA: 'La Calavera', EL_ALACRAN: 'El Alacrán', LA_BANDERA: 'La Bandera', EL_MUSICO: 'El Músico', LA_ARANA: 'La Araña', EL_PARAGUAS: 'El Paraguas', EL_NOPAL: 'El Nopal', LA_CAMPANA: 'La Campana',
+};
+const CHARMS = ['STAR', 'CLOVER', 'DIAMOND', 'HORSESHOE'], CORNERS = [0, 3, 12, 15];
 const LINES = [[0, 1, 2, 3], [4, 5, 6, 7], [8, 9, 10, 11], [12, 13, 14, 15], [0, 4, 8, 12], [1, 5, 9, 13], [2, 6, 10, 14], [3, 7, 11, 15], [0, 5, 10, 15], [3, 6, 9, 12]];
 const cash = (n: number) => n.toFixed(2);
+/** The best pattern a tabla's marks make, as LoteriaScratchEngine.best reads it: its name, pay and cells. */
+function bestPattern(marked: Set<number>): { name: string; pays: number; cells: number[] } | null {
+  const done = LINES.map((line, i) => ({ line, i })).filter(({ line }) => line.every(cell => marked.has(cell))), cells = [...new Set(done.flatMap(d => d.line))];
+  if (done.some(d => d.i === 8) && done.some(d => d.i === 9)) return { name: 'BIG X', pays: 100, cells };
+  if (done.length >= 2) return { name: 'TWO LINES', pays: 25, cells };
+  if (done.length) return done[0].i >= 8 ? { name: 'DIAGONAL', pays: 10, cells } : { name: 'LINE', pays: 4, cells };
+  return CORNERS.every(cell => marked.has(cell)) ? { name: 'CORNERS', pays: 2, cells: CORNERS } : null;
+}
+const PATTERNS = [['CORNERS', 2], ['LINE', 4], ['DIAGONAL', 10], ['TWO LINES', 25], ['BIG X', 100]] as const;
 
 /** A spot under silver coating; it fades away when {@code revealed} turns true. */
 function Spot({ revealed, width, height, lit, children }: { revealed: boolean; width: number; height: number; lit?: boolean; children: React.ReactNode }) {
@@ -37,18 +73,18 @@ function Spot({ revealed, width, height, lit, children }: { revealed: boolean; w
     <View style={n.under}>{children}</View>
     <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: coat }]}>
       <LinearGradient colors={['#e2e6ee', '#9aa1b2', '#f2f4f8', '#8a91a3']} locations={[0, .45, .55, 1]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
-      <Text style={[n.coatText, { fontSize: Math.max(11, Math.min(height * .14, width * .13)) }]}>SCRATCH</Text>
+      <Text numberOfLines={1} style={[n.coatText, { fontSize: Math.min(height * .14, width * .15) }]}>SCRATCH</Text>
     </Animated.View>
   </View>;
 }
 
 function LoteriaCard({ card, width, height, marked, called }: { card: string; width: number; height: number; marked?: boolean; called?: boolean }) {
-  const [glyph, name] = LOTERIA[card] ?? ['?', card];
+  // A small card shows its picture alone; its name would be too small to read.
+  const name = NAMES[card] ?? card, named = width >= 70;
   return <View style={[n.card, { width, height }, called && { borderColor: '#0b6b3a' }]}>
-    <Text style={{ fontSize: width * (width < 70 ? .58 : .5), marginTop: width < 70 ? 'auto' : 0, marginBottom: width < 70 ? 'auto' : 0 }}>{glyph}</Text>
-    {/* A small card shows its picture alone; its name would be too small to read. */}
-    {width >= 70 && <Text style={[n.cardName, { fontSize: Math.max(11, width * .12) }]} numberOfLines={1}>{name}</Text>}
-    {marked && <View style={[n.bean, { width: width * .44, height: width * .44, borderRadius: width, top: height * .14 }]} />}
+    <Image source={ART[card]} style={{ position: 'absolute', top: 0, left: 0, width: width - 4, height: height - (named ? 20 : 4) }} resizeMode="cover" accessibilityLabel={name} />
+    {named && <Text style={[n.cardName, { fontSize: Math.max(11, width * .12) }]} numberOfLines={1} adjustsFontSizeToFit>{name}</Text>}
+    {marked && <View style={[n.bean, { width: width * .44, height: width * .44, borderRadius: width, top: height * .22 }]} />}
   </View>;
 }
 
@@ -102,7 +138,7 @@ export function NativeScratch({ game, token, userId, initialBalance, onClose, on
       if (data.requestId !== bet.requestId || data.gameCode !== game.code || data.symbols.length !== (loteria ? 26 : 10)) throw new Error('Unexpected result. Keep this request for reconciliation.');
       await clearPending(userId); setPending(null);
       if (!alive.current) return;
-      settled.current = data; setTicket(data); setRevealed(new Set());
+      opening.current = 0; settled.current = data; setTicket(data); setRevealed(new Set());
     } catch (e) {
       if (!alive.current) return;
       if (!pending && e instanceof ApiError && [400, 401, 403, 404, 422, 429].includes(e.status)) await clearPending(userId).then(() => setPending(null)).catch(() => {});
@@ -111,12 +147,30 @@ export function NativeScratch({ game, token, userId, initialBalance, onClose, on
   }
 
   const symbols = ticket?.symbols ?? [];
-  const matched = !loteria && all ? ['P100', 'P30', 'P10', 'P3', 'P1'].find(p => symbols.slice(0, 9).filter(x => x === p).length >= 3) : undefined;
+  // Triple Match: the amounts open so far. Three alike light at once; two alike say what one more would pay.
+  const openPrizes = symbols.slice(0, 9).filter((_, i) => revealed.has(i)), countOf = (p: string) => openPrizes.filter(x => x === p).length;
+  const amounts = [...new Set(openPrizes)].sort((x, y) => Number(y.slice(1)) - Number(x.slice(1)));
+  const matched = loteria ? undefined : amounts.find(p => countOf(p) >= 3), pair = loteria ? undefined : amounts.find(p => countOf(p) === 2);
+  const tripled = revealed.has(9) && symbols[9] === 'X3', prize = (code: string) => cash(Number(code.slice(1)) * (ticket?.stake ?? stake));
   const tabla = symbols.slice(0, 16), calls = symbols.slice(16);
   const calledNow = new Set(calls.filter((_, i) => revealed.has(i)));
   const marked = new Set(tabla.map((card, i) => calledNow.has(card) ? i : -1).filter(i => i >= 0));
-  const lit = all ? new Set(LINES.filter(line => line.every(cell => marked.has(cell))).flat()) : new Set<number>();
-  const status = !ticket ? 'BUY A TICKET TO PLAY' : !all ? 'RUB THE SILVER TO SCRATCH' : ticket.payout > 0 ? `YOU WON ${cash(ticket.payout)}!` : 'NOT A WINNER · TRY AGAIN';
+  const pattern = loteria && ticket ? bestPattern(marked) : null, lit = new Set(pattern?.cells ?? []);
+  const status = !ticket ? 'BUY A TICKET TO PLAY' : all ? (ticket.payout > 0 ? `${pattern ? `${pattern.name} · ` : tripled ? 'TRIPLED · ' : ''}YOU WON ${cash(ticket.payout)}!` : 'NOT A WINNER · TRY AGAIN')
+    : pattern ? `${pattern.name} · ${cash(pattern.pays * ticket.stake)}` : matched ? `THREE ${prize(matched)}${tripled ? ' × 3' : ''}` : pair && openPrizes.length < 9 ? `ONE MORE ${prize(pair)} WINS IT`
+    : loteria && revealed.size ? `${marked.size} ON YOUR TABLA` : 'RUB THE SILVER TO SCRATCH';
+  const opening = useRef(0);
+  /** Opens what is left one spot after another; a second press opens it all at once. */
+  async function revealAll() {
+    const open = () => setRevealed(new Set(Array.from({ length: 10 }, (_, i) => i)));
+    if (opening.current) { opening.current = 0; open(); return; }
+    const mine = opening.current = Date.now();
+    for (let i = 0; i < 10; i++) {
+      if (!alive.current || opening.current !== mine) return;
+      if (!revealed.has(i)) { reveal(i); await new Promise(resolve => setTimeout(resolve, i === 8 ? 420 : 170)); }
+    }
+    opening.current = 0;
+  }
   const setRef = (i: number) => (view: View | null) => { refs.current.set(i, view); };
 
   return <GameShell game={game} balance={wallet} onBack={onClose} backDisabled={busy} status={status}
@@ -125,7 +179,7 @@ export function NativeScratch({ game, token, userId, initialBalance, onClose, on
     bet={<BetBar inline label="TICKET PRICE" value={pending ? pending.stake : stake} onChange={setStake} min={game.minStake} max={game.maxStake} disabled={busy || !!pending || (!!ticket && !all)} />}
     win={cash(all && ticket ? ticket.payout : 0)}
     spin={ticket && !all
-      ? { label: 'OPEN', accessibilityLabel: 'Reveal all', onPress: () => setRevealed(new Set(Array.from({ length: 10 }, (_, i) => i))) }
+      ? { label: 'OPEN', accessibilityLabel: 'Reveal all', onPress: () => void revealAll() }
       : { busy, label: busy ? 'BUY' : pending ? 'RECOVER' : 'BUY', accessibilityLabel: pending ? 'Recover ticket' : 'Buy ticket', onPress: buy, disabled: busy || !ready || (!!pending && pending.gameCode !== game.code) }}
     overlay={<><WinCelebration win={win} /><BigWin win={win} /></>}
     info={<>
@@ -141,26 +195,29 @@ export function NativeScratch({ game, token, userId, initialBalance, onClose, on
           <View style={n.art}><Text style={n.artSmall}>INSTANT</Text><Text style={[n.artTitle, { fontSize: cell * .42 }]}>TRIPLE</Text><Text style={[n.artTitle, n.artGold, { fontSize: cell * .42 }]}>MATCH</Text>
             <Text style={n.artNote}>Find a 3X to win{'\n'}TRIPLE the prize</Text><Text style={n.upTo}>WIN UP TO {cash(300 * (ticket?.stake ?? stake))}</Text></View>
           <View style={[n.grid, { width: cell * 1.15 * 3 + 6 * 2 + 16 + 6 }]}>{Array.from({ length: 9 }, (_, i) => <View key={i} ref={setRef(i)} collapsable={false}>
-            <Spot revealed={!ticket || revealed.has(i)} width={cell * 1.15} height={cell} lit={!!matched && symbols[i] === matched}>
-              <Text style={[n.prize, { fontSize: cell * .26 }]}>{ticket ? cash(Number(symbols[i].slice(1)) * ticket.stake) : '$'}</Text></Spot></View>)}</View>
+            <Spot revealed={!ticket || revealed.has(i)} width={cell * 1.15} height={cell} lit={!!matched && revealed.has(i) && symbols[i] === matched}>
+              {ticket ? <Text style={[n.prize, { fontSize: cell * .26 }]}>{prize(symbols[i])}</Text> : <Image source={ART[CHARMS[i % 4]]} style={{ width: cell * .66, height: cell * .66 }} resizeMode="contain" />}</Spot></View>)}</View>
           <View style={{ alignItems: 'center', gap: 4 }}><Text style={n.boxLabel}>TRIPLER BOX</Text>
-            <View ref={setRef(9)} collapsable={false}><Spot revealed={!ticket || revealed.has(9)} width={cell * 1.1} height={cell * 1.1} lit={!!matched && symbols[9] === 'X3'}>
+            <View ref={setRef(9)} collapsable={false}><Spot revealed={!ticket || revealed.has(9)} width={cell * 1.1} height={cell * 1.1} lit={!!matched && tripled}>
               <LinearGradient colors={['#ffb01f', '#ff7a1a']} style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }]}>
-                <Text style={[n.x3, { fontSize: cell * .4 }]}>{!ticket || symbols[9] === 'X3' ? '3X' : CHARM[symbols[9]] ?? '★'}</Text></LinearGradient></Spot></View>
+                {!ticket || symbols[9] === 'X3' ? <Text style={[n.x3, { fontSize: cell * .4 }]}>3X</Text> : <Image source={ART[symbols[9]]} style={{ width: cell * .7, height: cell * .7 }} resizeMode="contain" />}</LinearGradient></Spot></View>
             <Text style={n.boxNote}>Match 3 to win</Text></View>
         </LinearGradient>;
       }
       // Lotería: the tabla beside the ten called cards.
-      const cardW = Math.floor(Math.min((stage.height - 70) / 4 / 1.3, stage.width * .3 / 4));
-      const callW = Math.floor(Math.min((stage.height - 60) / 2 / 1.3, (stage.width - cardW * 4 - 80) / 5.4));
+      const cardW = Math.floor(Math.min((stage.height - 102) / 4 / 1.3, stage.width * .3 / 4));
+      const callW = Math.floor(Math.min((stage.height - 114) / 2 / 1.3, (stage.width - cardW * 4 - 80) / 5.4));
       return <LinearGradient colors={['#0b6b3a', '#06401f']} style={n.ticket} {...pan.panHandlers}>
         <View style={n.tabla}><Text style={n.loTitle}>¡LOTERÍA!</Text>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', width: cardW * 4 + 12, gap: 4 }}>{Array.from({ length: 16 }, (_, i) => <View key={i} style={lit.has(i) ? n.lit : undefined}>
-            {ticket ? <LoteriaCard card={tabla[i]} width={cardW} height={cardW * 1.3} marked={marked.has(i)} /> : <View style={[n.card, { width: cardW, height: cardW * 1.3 }]}><Text style={n.back}>?</Text></View>}</View>)}</View></View>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', width: cardW * 4 + 12, gap: 4 }}>{Array.from({ length: 16 }, (_, i) => <View key={i}>
+            {ticket ? <LoteriaCard card={tabla[i]} width={cardW} height={cardW * 1.3} marked={marked.has(i)} /> : <View style={[n.card, { width: cardW, height: cardW * 1.3 }]}><Image source={ART[Object.keys(NAMES)[(i * 7) % 24]]} style={{ width: cardW - 4, height: cardW * 1.3 - 4, opacity: .35 }} resizeMode="cover" /></View>}
+            {/* Drawn over the card, so lighting it never moves the grid. */}
+            {lit.has(i) && <View pointerEvents="none" style={n.litCard} />}</View>)}</View></View>
         <View style={{ gap: 6, alignItems: 'center' }}><Text style={n.callsLabel}>CALLED CARDS</Text>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', width: callW * 5 + 24, gap: 6 }}>{Array.from({ length: 10 }, (_, i) => <View key={i} ref={setRef(i)} collapsable={false}>
             <Spot revealed={!ticket || revealed.has(i)} width={callW} height={callW * 1.3}>{ticket ? <LoteriaCard card={calls[i]} width={callW} height={callW * 1.3} called /> : <Text style={n.back}>¡L!</Text>}</Spot></View>)}</View>
-          <Text style={n.loPays}>Corners 2x · Line 4x · Diagonal 10x · Two lines 25x · Big X 100x</Text></View>
+          <View style={{ flexDirection: 'row', gap: 5 }}>{PATTERNS.map(([name, pays]) => { const on = pattern?.name === name; return <View key={name} style={[n.pay, on && n.payOn]}>
+            <Text style={[n.payName, on && { color: '#3b1600' }]} numberOfLines={1}>{name}</Text><Text style={[n.payValue, on && { color: '#3b1600' }]} numberOfLines={1}>{cash(pays * (ticket?.stake ?? stake))}</Text></View>; })}</View></View>
       </LinearGradient>;
     }}
   </GameShell>;
@@ -179,16 +236,19 @@ const n = StyleSheet.create({
   under: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
   coatText: { position: 'absolute', alignSelf: 'center', top: '42%', color: '#6a7184', fontWeight: '900' },
   lit: { borderColor: c.gold, borderWidth: 3, borderRadius: 10, shadowColor: c.gold, shadowOpacity: 1, shadowRadius: 10, shadowOffset: { width: 0, height: 0 }, elevation: 6 },
+  litCard: { position: 'absolute', top: -2, left: -2, right: -2, bottom: -2, borderWidth: 4, borderColor: '#ffb800', borderRadius: 6 },
   prize: { color: '#b0105a', fontWeight: '900' },
   boxLabel: { color: c.gold, fontWeight: '900', letterSpacing: 2, fontSize: 11 },
   boxNote: { color: '#fff', fontWeight: '800', fontSize: 11 },
   x3: { color: '#fff', fontWeight: '900', textShadowColor: '#b0105a', textShadowOffset: { width: 0, height: 2 }, textShadowRadius: 0 },
   tabla: { padding: 8, borderRadius: 12, backgroundColor: '#fff7e0', borderWidth: 3, borderColor: '#c0187a', alignItems: 'center', gap: 4 },
   loTitle: { color: '#c0187a', fontWeight: '900', fontStyle: 'italic', fontSize: 22, letterSpacing: 2 },
-  card: { alignItems: 'center', justifyContent: 'space-between', paddingVertical: 3, borderRadius: 4, borderWidth: 2, borderColor: '#e3462a', backgroundColor: '#fffdf5' },
+  card: { alignItems: 'center', justifyContent: 'flex-end', overflow: 'hidden', borderRadius: 4, borderWidth: 2, borderColor: '#e3462a', backgroundColor: '#fffdf5' },
   cardName: { color: '#2a1a0a', fontWeight: '900', textTransform: 'uppercase', paddingHorizontal: 2 },
   bean: { position: 'absolute', alignSelf: 'center', backgroundColor: '#a0400a', borderWidth: 2, borderColor: '#ffb08a', opacity: .92 },
   back: { color: '#c0187a', fontWeight: '900', fontStyle: 'italic', fontSize: 20, alignSelf: 'center', marginTop: '30%' },
   callsLabel: { color: '#ffe45c', fontWeight: '900', letterSpacing: 2, fontSize: 12 },
-  loPays: { color: '#e8ffe8', fontSize: 11, fontWeight: '800' },
+  pay: { minWidth: 58, paddingHorizontal: 5, paddingVertical: 3, borderRadius: 9, borderWidth: 1.5, borderColor: '#ffd23f55', backgroundColor: '#04301a', alignItems: 'center' },
+  payOn: { backgroundColor: '#ffd23f', borderColor: '#ffffff' },
+  payName: { color: '#d8ffe4', fontSize: 10, fontWeight: '800' }, payValue: { color: '#ffe45c', fontSize: 13, fontWeight: '900' },
 });
