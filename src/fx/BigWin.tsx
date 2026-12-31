@@ -141,7 +141,7 @@ export function BigWin({ win, onClose }: { win: Win | null; onClose?: () => void
           <View style={b.plate}>
             <Text style={[b.amount, { fontSize: title * .62 }]}>{amount.toFixed(2)}</Text>
           </View>
-          <Text style={b.under}>{shown.multiplier}× YOUR BET OF {shown.stake.toFixed(2)}</Text>
+          <Text style={b.under}>{Math.round(shown.multiplier * 100) / 100}× YOUR BET OF {shown.stake.toFixed(2)}</Text>
         </Animated.View>
       </View>
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: '#ffffff', opacity: flash }]} />

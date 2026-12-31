@@ -199,7 +199,7 @@ export function NativeVideoSlot({ game, token, userId, initialBalance, onClose, 
     : busy && feature ? `FREE SPIN ${feature.spin} / ${FREE_SPINS} · WINS ×${FREE_SPIN_FACTOR}`
     : busy ? 'SPINNING' : `${engine.lines?.length ?? 20} LINES · READY`;
   return <GameShell game={game} play={{ ...play, stake: pending ? pending.stake : Number(stake) || game.minStake }} balance={wallet} onBack={onClose} backDisabled={busy}
-    status={result && !busy ? (result.payout > 0 ? `WIN ${cash(result.payout)} · ${result.multiplier}×` : 'SO CLOSE · SPIN AGAIN')
+    status={result && !busy ? (result.payout > 0 ? `WIN ${cash(result.payout)} · ${result.multiplier}×` : 'SPIN AGAIN')
       : busy && wins.length && !feature?.banner ? wins.map(found => `LINE ${found.line + 1} · ${found.count}× ${found.symbol.replaceAll('_', ' ')}`).slice(0, 2).join('  ·  ') : status}
     notice={error ? <Text accessibilityRole="alert" style={s.error}>{error}</Text>
       : pending && !busy ? `Pending: ${pending.gameCode} · ${cash(pending.stake)}. ${pending.gameCode !== game.code ? 'Open that game to recover the round.' : 'SPIN resends this exact bet, not a new one.'}` : free.grant ? <FreeSpinBanner grant={free.grant} remaining={free.remaining} use={free.use} onUse={free.setUse} disabled={busy} /> : undefined}

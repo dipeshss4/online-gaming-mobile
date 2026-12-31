@@ -10,6 +10,7 @@ import { c, feel } from './theme';
 import { Win, WinCelebration } from './WinCelebration';
 import { BigWin } from './fx/BigWin';
 import { SpinReel } from './fx/SpinReel';
+import { OpenCell } from './fx/OpenCell';
 import { MarqueeFrame } from './fx/MarqueeFrame';
 import { Paylines } from './fx/Paylines';
 import { sound } from './sound';
@@ -38,6 +39,11 @@ const ART: Record<string, number> = {
   VAULT: require('../assets/monsoon/VAULT.png'),
 };
 const STRIP = ['CROWN', 'CASH:5', 'DICE', 'WILD', 'GOLD', 'CARDS', 'CASH:2', 'WATCH', 'CHIPS', 'DIAMOND'];
+/** The reels before the first spin: symbols those reels hold, paying nothing. */
+const OPENING = ['CROWN', 'GOLD', 'CASH:5', 'DIAMOND', 'WATCH', 'CASH:2', 'CARDS', 'WILD', 'DICE', 'CHIPS', 'DICE', 'WATCH', 'CHIPS', 'CASH:1', 'GOLD'];
+const STORM_TRIGGER = 6, STORM_CELLS = 12, GRAND = 200;
+/** Coins worth this many bets make the last reel hang on for the VAULT: it lands about one spin in twenty. */
+const VAULT_TEASE = 10;
 const VAULT_STRIP = STRIP.map(cell => cell.startsWith('CASH') ? VAULT : cell);
 const FALLBACK = [[1, 1, 1, 1, 1], [0, 0, 0, 0, 0], [2, 2, 2, 2, 2], [0, 1, 2, 1, 0], [2, 1, 0, 1, 2], [0, 0, 1, 2, 2], [2, 2, 1, 0, 0],
   [1, 0, 0, 0, 1], [1, 2, 2, 2, 1], [0, 1, 1, 1, 0], [2, 1, 1, 1, 2], [1, 0, 1, 2, 1], [1, 2, 1, 0, 1], [0, 1, 0, 1, 0], [2, 1, 2, 1, 2]]
@@ -59,7 +65,7 @@ function linePay(line: string[]) {
 }
 type LineWin = { index: number; cells: number[]; pays: number; count: number };
 const winningLines = (screen: string[], lines: number[][]): LineWin[] =>
-  lines.map((cells, index) => ({ index, cells, ...linePay(cells.map(cell => screen[cell])) })).filter(found => found.pays > 0);
+  lines.map((cells, index) => ({ index, cells, ...linePay(cells.map(cell => screen[cell])) })).filter(found => found.pays > 0).sort((a, b) => b.pays - a.pays);
 
 const IDLE = 'THE VAULT COLLECTS EVERY COIN';
 /** A round's storm: each respin's new coins (cell and prize) and whether the board filled; null without one. */
@@ -78,15 +84,16 @@ export function NativeMoneyMonsoon({ game, token, userId, initialBalance, onClos
   const [stake, setStake] = useState(game.minStake), [wallet, setWallet] = useState(initialBalance);
   const [pending, setPending] = useState<PendingBet | null>(null), [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [reduced, setReduced] = useState(false);
-  const [screen, setScreen] = useState<string[]>(() => Array.from({ length: CELLS }, (_, i) => (i % REELS === REELS - 1 ? VAULT_STRIP : STRIP)[(i * 3) % STRIP.length]));
+  const [screen, setScreen] = useState<string[]>(OPENING);
   const [stopped, setStopped] = useState(REELS), [wins, setWins] = useState<LineWin[]>([]), [shown, setShown] = useState<number | null>(null);
   // The collect: the vault glows, the coin it is taking, and the coins already taken.
   const [vaultLit, setVaultLit] = useState(false), [taking, setTaking] = useState<number | null>(null), [taken, setTaken] = useState<number[]>([]);
-  // Suspense: with coins already down, reel five spins on, slower and glowing, for the VAULT.
+  // The reel the round hangs on spins on, slower and glowing.
   const [teaseFrom, setTeaseFrom] = useState<number | null>(null);
   // The storm: respins left and the board's total so far, and the coins that just dropped in.
   const [storm, setStorm] = useState<{ left: number; total: number } | null>(null), [fresh, setFresh] = useState<number[]>([]);
-  const [lineLabel, setLineLabel] = useState('');
+  const [lineLabel, setLineLabel] = useState(''), [rolling, setRolling] = useState(false);
+  const lineBet = useRef(0);
   const [banner, setBanner] = useState<string | null>(null), [meter, setMeter] = useState(0), [win, setWin] = useState<Win | null>(null);
   const [status, setStatus] = useState(IDLE);
   const alive = useRef(true), lock = useRef(false), fast = useRef(false);
@@ -99,6 +106,8 @@ export function NativeMoneyMonsoon({ game, token, userId, initialBalance, onClos
   }, [userId]);
   // The show's pauses follow the player's TURBO and STOP (src/playControls.ts).
   const play = usePace(game), wait = play.pace.wait;
+  // The operator's reel timing (Admin → Games → Gameplay), as on the website.
+  const spinMs = game.settings?.pacing?.spinMs ?? 900, reelStopMs = game.settings?.pacing?.reelStopMs ?? 250;
   async function show(text: string, ms: number) {
     setBanner(text); slam.setValue(0);
     Animated.spring(slam, { toValue: 1, friction: 4, tension: 110, useNativeDriver: true }).start();
@@ -120,20 +129,26 @@ export function NativeMoneyMonsoon({ game, token, userId, initialBalance, onClos
       if (!alive.current) return;
       const cells = data.symbols.slice(0, CELLS), perLine = data.stake / lines.length;
       setScreen(cells);
-      await wait(700);
-      let teasing: number | null = null; setTeaseFrom(null);
+      await wait(spinMs);
+      setTeaseFrom(null);
       for (let reel = 1; reel <= REELS; reel++) {
         if (!alive.current) return;
-        // Coins already down: the vault reel hangs on, glowing, before it lands.
-        if (teasing === null && reel === REELS && cells.some((cell, i) => i % REELS < REELS - 1 && prizeOf(cell) !== null)) { teasing = REELS - 1; setTeaseFrom(teasing); }
-        if (teasing !== null) { sound.play('tease'); await wait(900); }
-        setStopped(reel); sound.play('reel-land'); await wait(200);
+        // A reel runs on when it decides something: one coin short of the storm, or, on reel five, coins worth taking
+        // that only the VAULT collects.
+        const down = cells.filter((_, i) => i % REELS < reel - 1).flatMap(cell => prizeOf(cell) ?? []), worth = down.reduce((sum, prize) => sum + prize, 0);
+        const waiting = reel < REELS ? down.length === STORM_TRIGGER - 1 && 'ONE MORE COIN STARTS THE MONEY STORM'
+          : down.length < STORM_TRIGGER && worth >= VAULT_TEASE && `THE VAULT WOULD TAKE ${cash(worth * data.stake)}`;
+        if (waiting) {
+          setTeaseFrom(reel - 1); setStatus(waiting); sound.play('tease'); await wait(1000); setTeaseFrom(null); setStatus('GOOD LUCK!');
+          if (!alive.current) return;
+        }
+        setStopped(reel); sound.play('reel-land'); await wait(reelStopMs);
       }
       setTeaseFrom(null);
       let running = 0;
       const found = winningLines(cells, lines);
       if (found.length) {
-        await wait(450); setWins(found);
+        await wait(450); setWins(found); lineBet.current = perLine;
         for (const line of found.slice(0, 6)) {
           if (!alive.current) return;
           setShown(line.index); setLineLabel(cash(line.pays * perLine)); running += line.pays * perLine; setMeter(running);
@@ -152,7 +167,10 @@ export function NativeMoneyMonsoon({ game, token, userId, initialBalance, onClos
         setStorm({ left, total: totalOf() }); setStatus(`RESPINS LEFT · ${left}`);
         for (const landed of stormRound.respins) {
           if (!alive.current) return;
-          setFresh([]); sound.play('spin'); await wait(850);
+          // One cell left: it alone decides the GRAND, so its respin holds on longer.
+          const last = all.length === STORM_CELLS - 1;
+          setFresh([]); setStatus(last ? 'ONE MORE COIN WINS THE GRAND' : `RESPINS LEFT · ${left}`);
+          setRolling(true); sound.play('spin'); await wait(last ? 1300 : 800); setRolling(false);
           if (landed.length) {
             for (const [cell, prize] of landed) { board[cell] = `CASH:${prize}`; all.push({ i: cell, prize }); }
             board = [...board]; setScreen(board); setFresh(landed.map(([cell]) => cell)); sound.play('coins'); feel('select'); left = 3;
@@ -160,15 +178,15 @@ export function NativeMoneyMonsoon({ game, token, userId, initialBalance, onClos
           setStorm({ left, total: totalOf() }); setStatus(`RESPINS LEFT · ${left}`); await wait(landed.length ? 650 : 350);
         }
         setFresh([]);
-        if (stormRound.grand) { sound.play('bigwin'); await show('GRAND!', 2200); }
+        const before = running;
+        if (stormRound.grand) { running += GRAND * data.stake; setMeter(running); setStatus(`GRAND · ${cash(GRAND * data.stake)}`); sound.play('bigwin'); await show('GRAND!', 2200); }
         setVaultLit(true); sound.play('bigwin'); await show('VAULT COLLECT!', 1000);
         for (const coin of all.sort((a, b) => a.i - b.i)) {
           if (!alive.current) return;
-          setTaking(coin.i); sound.play('coins'); await wait(240);
+          setTaking(coin.i); setStatus(`VAULT +${cash(coin.prize * data.stake)}`); sound.play('coins'); await wait(240);
           running += coin.prize * data.stake; setMeter(running); setTaken(previous => [...previous, coin.i]); setTaking(null);
         }
-        if (stormRound.grand) { running += 200 * data.stake; setMeter(running); }
-        setStorm(null); await show(`STORM WIN ${cash(data.payout)}`, 1600);
+        setStorm(null); await show(`STORM WIN ${cash(running - before)}`, 1600);
       } else if (cells.includes(VAULT) && coins.length) {
         setWins([]); setVaultLit(true); sound.play('bigwin'); await show('VAULT COLLECT!', 1100);
         for (const coin of coins) {
@@ -193,8 +211,16 @@ export function NativeMoneyMonsoon({ game, token, userId, initialBalance, onClos
       if (!pending && e instanceof ApiError && [400, 401, 403, 404, 422, 429].includes(e.status)) await clearPending(userId).then(() => setPending(null)).catch(() => {});
       feel('warn'); setStatus(IDLE);
       setError(`${e instanceof Error ? e.message : 'Unable to play'}${submitted ? ' If a bet is pending, use Recover with the same request ID.' : ''}`);
-    } finally { lock.current = false; if (alive.current) { setBusy(false); setStopped(REELS); setStorm(null); } }
+    } finally { lock.current = false; if (alive.current) { setBusy(false); setStopped(REELS); setStorm(null); setTeaseFrom(null); setRolling(false); } }
   }
+
+  // After the round, the winning lines keep taking turns, each in its colour, until the next spin.
+  useEffect(() => {
+    if (busy || wins.length < 1 || reduced) return;
+    let k = 0;
+    const timer = setInterval(() => { const line = wins[k % wins.length]; setShown(line.index); setLineLabel(cash(line.pays * lineBet.current)); k++; }, 1300);
+    return () => clearInterval(timer);
+  }, [busy, wins, reduced]);
 
   const drawn = shown === null ? wins : wins.filter(line => line.index === shown);
   const litBy = new Map<number, string>();
@@ -226,7 +252,7 @@ export function NativeMoneyMonsoon({ game, token, userId, initialBalance, onClos
     {stage => {
       // Line numbers down both sides like the cabinet, the reels as big as the stage allows.
       const cell = Math.max(40, Math.floor(Math.min((stage.height - 30) / ROWS, (stage.width - 110) / (REELS * 1.12))));
-      const won = new Set(wins.map(line => line.index));
+      const won = new Set(drawn.map(line => line.index));
       const numbers = (odd: boolean) => <View style={[l.numbers, { height: cell * ROWS }]}>{lines.map((_, i) => i).filter(i => (i % 2 === 1) === odd).map(i =>
         <Text key={i} style={[l.number, won.has(i) && { backgroundColor: LINE_COLOURS[i % LINE_COLOURS.length], color: '#100418', borderColor: LINE_COLOURS[i % LINE_COLOURS.length] }]}>{i + 1}</Text>)}</View>;
       return <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
@@ -237,6 +263,7 @@ export function NativeMoneyMonsoon({ game, token, userId, initialBalance, onClos
             {storm ? <View style={l.reels}>{Array.from({ length: REELS }, (_, reel) => <View key={reel} style={{ width: cell * 1.08, gap: 0, opacity: reel === REELS - 1 ? .35 : 1 }}>
               {[0, 1, 2].map(row => { const i = row * REELS + reel, prize = prizeOf(screen[i]);
                 return <View key={row} style={[l.stormCell, { height: cell }, prize !== null && l.lockedCell, fresh.includes(i) && l.freshCell, taking === i && { borderColor: '#fff3b0' }]}>
+                  {rolling && prize === null && reel < REELS - 1 && <OpenCell art={ART.CASH} size={cell} last={screen.filter(symbol => prizeOf(symbol) !== null).length === STORM_CELLS - 1} />}
                   {prize !== null && <View style={{ width: cell * .86, height: cell * .86, alignItems: 'center', justifyContent: 'center', opacity: taken.includes(i) ? .3 : 1 }}>
                     <Image source={ART.CASH} style={{ width: cell * .86, height: cell * .86 }} resizeMode="contain" accessibilityLabel={`cash ${cash(prize * (pending ? pending.stake : stake))}`} />
                     <Text numberOfLines={1} adjustsFontSizeToFit style={[l.prize, { fontSize: cell * .2 }]}>{short(prize * (pending ? pending.stake : stake))}</Text>
@@ -244,7 +271,7 @@ export function NativeMoneyMonsoon({ game, token, userId, initialBalance, onClos
                   {reel === REELS - 1 && screen[i] === VAULT && <Image source={ART.VAULT} style={{ width: cell * .8, height: cell * .8 }} resizeMode="contain" />}
                 </View>; })}</View>)}</View>
             : <View style={l.reels}>{Array.from({ length: REELS }, (_, reel) => <SpinReel key={reel} index={reel} size={cell} width={cell * 1.08} reduced={reduced}
-              strip={reel === REELS - 1 ? VAULT_STRIP : STRIP} spinning={busy && stopped <= reel} tease={busy && teaseFrom !== null && reel >= teaseFrom && stopped <= reel} cells={[0, 1, 2].map(row => screen[row * REELS + reel])} dim={wins.length > 0 || vaultLit}
+              strip={reel === REELS - 1 ? VAULT_STRIP : STRIP} spinning={busy && stopped <= reel} tease={busy && teaseFrom === reel && stopped <= reel} cells={[0, 1, 2].map(row => screen[row * REELS + reel])} dim={wins.length > 0 || vaultLit}
               special={symbol => symbol === VAULT || prizeOf(symbol) !== null}
               lit={row => { const i = row * REELS + reel; return litBy.get(i) ?? (taking === i ? '#fff3b0' : vaultLit && (screen[i] === VAULT || (prizeOf(screen[i]) !== null && !taken.includes(i))) ? '#ffd84a' : null); }}
               render={(symbol, size) => { const prize = prizeOf(symbol);

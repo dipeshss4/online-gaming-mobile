@@ -21,6 +21,18 @@ Base URL has no `/api` suffix. JSON request/response bodies. Authenticated calls
 | GET | /api/payments/payout-accounts/{providerCode} | `{providerCode,status,detail,sandbox,updatedAt}`; status NONE/ONBOARDING/READY/RESTRICTED |
 | POST | /api/payments/payout-accounts/{providerCode}/onboarding | empty object → `{url}`; single-use, expires in minutes |
 | POST | /api/payments/payout-accounts/{providerCode}/dashboard | empty object → `{url}`; single-use, expires in minutes |
+| GET | /api/support/tickets | `{tickets,unread}`; id/number/topic/subject/status/createdAt/updatedAt/unread/lastMessage; status OPEN/ANSWERED/CLOSED |
+| POST | /api/support/tickets | `{topic,message,attachmentId?}` → `{ticket,messages}`; topic DEPOSIT/WITHDRAWAL/GAME/ACCOUNT/OTHER; at most 3 open chats |
+| GET | /api/support/tickets/{id} | `{ticket,messages}` and marks staff replies read; message kind PLAYER/STAFF/SYSTEM, author, body, attachment `{id,width,height}` |
+| POST | /api/support/tickets/{id}/messages | `{body,attachmentId?}` → thread; writing in a closed chat reopens it |
+| POST | /api/support/tickets/{id}/close | empty object → thread |
+| POST | /api/support/attachments | multipart, field `file` (PNG/JPEG/WebP/GIF, ≤5 MB, ≤8000 px a side) → `{id,width,height}`; sent with the next message |
+| GET | /api/support/attachments/{id} | the image, with the bearer token; only the uploader, or the chat's player and its staff |
+
+Support chat (Support.tsx) polls: the button's count every minute and on return to the app, an open chat every 6 s.
+A staff reply also arrives as a push whose url is `/?support=<id>`; tapping it opens that chat. Screenshots go up
+with XMLHttpRequest, because the app's `fetch` (expo/fetch) refuses React Native's `{uri,name,type}` file parts, and
+they are read back with `fetch` into a data: uri, because Android's `Image` drops the `Authorization` header.
 
 Withdrawals hold money rather than move it: requesting places a hold, staff review it, and only a processor-confirmed
 payout debits the wallet. The app reuses one requestId for as long as the player is asking for the same amount from

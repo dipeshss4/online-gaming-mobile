@@ -1,16 +1,18 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Easing, Image, Platform, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Animated, Easing, Image, ImageSourcePropType, ImageStyle, Platform, StyleProp, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as SecureStore from 'expo-secure-store';
 import { API_URL, Balance, Game } from './api';
 import type { FloorState } from './FloorNow';
 import { InboxButton, SoundToggle } from './Popups';
+import { SupportButton } from './Support';
 import { Tap } from './Tap';
 import { c, useReducedMotion } from './theme';
 import { artOf, CASINO, TILE_RATIO, tileOf } from './casinoArt';
 import { DailyWheelButton } from './DailyWheel';
 import { VipChip } from './Vip';
 import { Site, SymbolArt } from './WebLook';
+import { Season, SeasonCountdown, seasonOn, SeasonLights, Snowfall } from './Season';
 
 /**
  * The lobby a phone held sideways opens on, laid out the way the big sweepstakes game rooms are: the player's ID
@@ -26,23 +28,28 @@ const SECTIONS: { key: Section; icon: number; label: string }[] = [
   { key: 'OTHER', icon: CASINO.dice, label: 'OTHER' }, { key: 'FAVORITE', icon: CASINO.heart, label: 'FAVORITE' },
 ];
 const MARK = require('../assets/brand/loot777x-mark.png');
+/** Each account keeps its own list on a shared phone. */
 const FAVORITES = 'lobby-favorites';
+const favoritesKey = (playerId: string) => `${FAVORITES}.${playerId}`;
 
 export const sectionOf = (game: Game): Section =>
   game.engine?.layout === 'FISH' ? 'FISHING'
-    : ['REEL_3', 'GRID_3X3', 'VIDEO_5X3', 'CLASSIC_5L', 'FIRE_LINK', 'LINES_5X3', 'CASH_5X3', 'CLASSIC_3X3', 'WHEEL_5X3', 'WAYS_5X4', 'NUMBER_3'].includes(game.engine?.layout ?? '') ? 'SLOTS' : 'OTHER';
+    : ['REEL_3', 'GRID_3X3', 'VIDEO_5X3', 'CLASSIC_5L', 'FIRE_LINK', 'LINES_5X3', 'CASH_5X3', 'CLASSIC_3X3', 'WHEEL_5X3', 'WAYS_5X4', 'WAYS_5X3', 'LINES_30', 'SHAPED_6', 'LINES_5X4', 'PANDA_5X3', 'NUMBER_3', 'HIT_5X3', 'RISE_5X6'].includes(game.engine?.layout ?? '') ? 'SLOTS' : 'OTHER';
 
 /** Favourites outlive the visit: the phone's secure store, or the browser's storage in the web preview. */
-async function readFavorites(): Promise<string[]> {
+const store = Platform.OS === 'web'
+  ? { get: async (key: string) => localStorage.getItem(key), set: async (key: string, value: string) => localStorage.setItem(key, value), remove: async (key: string) => localStorage.removeItem(key) }
+  : { get: SecureStore.getItemAsync, set: SecureStore.setItemAsync, remove: SecureStore.deleteItemAsync };
+async function readFavorites(playerId: string): Promise<string[]> {
   try {
-    const value = Platform.OS === 'web' ? localStorage.getItem(FAVORITES) : await SecureStore.getItemAsync(FAVORITES);
-    return value ? JSON.parse(value) : [];
+    let value = await store.get(favoritesKey(playerId));
+    // Versions before this one kept a single list for the phone: the first account to open the lobby takes it over.
+    if (!value && (value = await store.get(FAVORITES))) { await store.set(favoritesKey(playerId), value); await store.remove(FAVORITES); }
+    const codes = value ? JSON.parse(value) : [];
+    return Array.isArray(codes) ? codes.filter(code => typeof code === 'string') : [];
   } catch { return []; }
 }
-function saveFavorites(codes: string[]) {
-  const value = JSON.stringify(codes);
-  try { if (Platform.OS === 'web') localStorage.setItem(FAVORITES, value); else void SecureStore.setItemAsync(FAVORITES, value); } catch { /* kept for this visit */ }
-}
+function saveFavorites(playerId: string, codes: string[]) { store.set(favoritesKey(playerId), JSON.stringify(codes)).catch(() => { /* kept for this visit */ }); }
 
 /** The neon panels' frame and marquee title, above and below the cabinets. */
 const PANEL_CHROME = 34;
@@ -52,13 +59,14 @@ const CABINET_CHROME = 14;
 const RAIL = 96;
 const PANEL_TITLE: Record<Section, string> = { SLOTS: 'HOT SLOTS', FISHING: 'FISH TABLES', OTHER: 'TABLE & ARCADE', ALL: 'ALL GAMES', FAVORITE: 'YOUR FAVORITES' };
 
-/** All games: the NEW ones first in their own panel, then slots, fishing and the rest. A category is one panel. */
-function panelsOf(games: Game[], section: Section): { key: string; title: string; games: Game[] }[] {
+/** All games: the player's favourites, the NEW ones, then slots, fishing and the rest. A category is one panel. */
+function panelsOf(games: Game[], section: Section, saved: string[]): { key: string; title: string; games: Game[] }[] {
   if (!games.length) return [];
   if (section !== 'ALL') return [{ key: section, title: PANEL_TITLE[section], games }];
   const isNew = (game: Game) => !!game.presentation?.tags?.includes('NEW');
   const fresh = games.filter(isNew), rest = games.filter(game => !isNew(game));
   return [
+    { key: 'SAVED', title: 'FAVORITES', games: saved.map(code => games.find(game => game.code === code)).filter((game): game is Game => !!game) },
     { key: 'NEW', title: 'NEW ON LOOT777X', games: fresh },
     ...(['SLOTS', 'FISHING', 'OTHER'] as Section[]).map(key => ({ key, title: PANEL_TITLE[key], games: rest.filter(game => sectionOf(game) === key) })),
   ].filter(panel => panel.games.length);
@@ -74,6 +82,10 @@ function colorsOf(game: Game, index: number): [string, string, string] {
   if (game.engine?.layout === 'FISH') return ['#1fb6e8', '#0b4f8a', '#041630'];
   if (game.engineType === 'CRASH') return ['#3c7bff', '#1b2f8a', '#0a1030'];
   if (game.engine?.layout === 'ROULETTE') return ['#1fae6a', '#0b5a3a', '#06180f'];
+  if (game.engine?.layout === 'BLACKJACK') return ['#2f9a63', '#0e5a34', '#04180c'];
+  if (game.engine?.layout === 'COIN_LADDER') return ['#3a5ad8', '#1a2a8a', '#0a1040'];
+  if (game.engine?.layout === 'MINES_5X5') return ['#1f9a7a', '#0f3a3a', '#03100f'];
+  if (game.engine?.layout === 'PEG_DROP') return ['#6a5aff', '#1a1250', '#080622'];
   if (game.engine?.layout === 'GRID_3X3') return ['#ff8a1a', '#a4220a', '#1a0602'];
   if (game.theme === 'FRUIT' || game.theme === 'CITRUS') return ['#12c98c', '#0b7a66', '#062a3a'];
   return index % 2 ? ['#b04dff', '#5a1aa8', '#1c0b4d'] : ['#ff3c7a', '#a8105a', '#3a0730'];
@@ -83,6 +95,24 @@ function colorsOf(game: Game, index: number): [string, string, string] {
 function Spotlight({ size }: { size: number }) {
   return <View pointerEvents="none" style={[v.spot, { width: size, height: size }]}>
     {[1, .78, .56, .34].map((k, i) => <View key={i} style={{ position: 'absolute', width: size * k, height: size * k, borderRadius: size, backgroundColor: `rgba(255,236,170,${.05 + i * .035})` }} />)}
+  </View>;
+}
+
+/** A tile's picture fades in over its cabinet's colours once it has loaded. */
+function FadeImage({ source, style }: { source: ImageSourcePropType; style: StyleProp<ImageStyle> }) {
+  const reduced = useReducedMotion(), shown = useRef(new Animated.Value(0)).current;
+  const show = () => Animated.timing(shown, { toValue: 1, duration: reduced ? 0 : 320, useNativeDriver: true }).start();
+  return <Animated.Image source={source} onLoad={show} onError={show} fadeDuration={0} style={[style, { opacity: shown }]} resizeMode="cover" accessibilityIgnoresInvertColors />;
+}
+
+/** The room's shape while the games are on their way: empty cabinets in a panel, breathing with the same slow swing. */
+function LoadingRoom({ rows, columns, width, height, gap, float }: { rows: number; columns: number; width: number; height: number; gap: number; float: Animated.Value }) {
+  const opacity = float.interpolate({ inputRange: [0, 1], outputRange: [.4, .9] });
+  return <View style={v.panel} accessible accessibilityRole="progressbar" accessibilityLabel="Loading games">
+    <View style={{ flexDirection: 'row', gap }}>{Array.from({ length: columns }, (_, x) => <View key={x} style={{ gap }}>
+      {Array.from({ length: rows }, (_, y) => <Animated.View key={y} style={[v.frame, { width, height, opacity }]}>
+        <LinearGradient colors={['#4a2a9a', '#24104f']} style={v.screen} /></Animated.View>)}
+    </View>)}</View>
   </View>;
 }
 
@@ -96,9 +126,9 @@ function Cabinet({ game, index, width, height, favorite, float, onPlay, onFavori
   return <View style={[v.frame, { width, height }]}>
     <LinearGradient colors={colorsOf(game, index)} start={{ x: .5, y: 0 }} end={{ x: .5, y: 1 }} style={v.screen}>
       <Tap haptic="heavy" accessibilityLabel={`Play ${game.name}`} onPress={onPlay} style={v.press}>
-        {image ? <Image source={{ uri: `${API_URL}/api/media/${image}` }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+        {image ? <FadeImage key={image} source={{ uri: `${API_URL}/api/media/${image}` }} style={StyleSheet.absoluteFill} />
           // Sized outright (the frame's 4pt padding and the screen's border inside it): an image needs a size of its own on the web.
-          : tile ? <Image source={tile} style={{ position: 'absolute', top: 0, left: 0, width: width - CABINET_CHROME, height: height - CABINET_CHROME }} resizeMode="cover" accessibilityIgnoresInvertColors />
+          : tile ? <FadeImage source={tile} style={{ position: 'absolute', top: 0, left: 0, width: width - CABINET_CHROME, height: height - CABINET_CHROME }} />
           : <View style={[v.art, { height: height * .5 }]}>
             <Spotlight size={art * 1.7} />
             <Animated.View style={{ transform: [{ translateY: bob }] }}>
@@ -125,16 +155,20 @@ function Cabinet({ game, index, width, height, favorite, float, onPlay, onFavori
 }
 
 /** The featured game (Admin → Site content → Lobby), first in the room: its art over a crown and chips, and PLAY NOW. */
-function Featured({ game, width, height, float, onPlay }: { game: Game; width: number; height: number; float: Animated.Value; onPlay: () => void }) {
+function Featured({ game, season, width, height, float, onPlay }: { game: Game; season: Season | null; width: number; height: number; float: Animated.Value; onPlay: () => void }) {
   const art = artOf(game), tile = game.presentation?.tileImageId ? null : tileOf(game), size = Math.min(width * .5, height * .3);
-  const tileWidth = Math.min(width - 22, (height - 120) * TILE_RATIO);
+  const tileWidth = Math.min(width - 22, (height - 120 - (season ? 52 : 0)) * TILE_RATIO);
   const bob = float.interpolate({ inputRange: [0, 1], outputRange: [-6, 6] });
   const sweep = float.interpolate({ inputRange: [0, 1], outputRange: [-width, width * 1.2] });
   return <View style={[v.featured, { width, height }]}>
     <LinearGradient colors={['#ffe58a', '#c8861a', '#5a2a04']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={v.featuredRim}>
       <LinearGradient colors={['#4a0a5a', '#1e0738', '#0a0320']} style={v.featuredScreen}>
         <Tap haptic="heavy" accessibilityLabel={`Featured: play ${game.name}`} onPress={onPlay} style={v.featuredPress}>
-          <Text style={v.featuredKicker}>★ FEATURED ★</Text>
+          {/* In season the card carries the season's own words and the days left, set in Admin → Site content. */}
+          {season ? <View><Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={.6} style={[v.featuredKicker, v.seasonKicker]}>{season.eyebrow || 'FEATURED'}</Text>
+            {!!season.headline && <Text numberOfLines={2} adjustsFontSizeToFit minimumFontScale={.6} style={v.seasonHeadline}>{season.headline}</Text>}
+            {!!season.countdownTo && <SeasonCountdown label={season.countdownLabel} to={season.countdownTo} />}</View>
+            : <Text style={v.featuredKicker}>★ FEATURED ★</Text>}
           {tile ? <View style={{ alignItems: 'center' }}>
             <Image source={CASINO.crown} style={{ width: size * .42, height: size * .27, marginBottom: -size * .06, zIndex: 1 }} resizeMode="contain" />
             <Image source={tile} style={[v.featuredTile, { width: tileWidth, height: tileWidth / TILE_RATIO }]} resizeMode="cover" accessibilityIgnoresInvertColors />
@@ -176,10 +210,14 @@ export function VaultLobby({ site, games, balance, playerId, token, floor, loadi
 }) {
   const { width, height } = useWindowDimensions();
   const [section, setSection] = useState<Section>('ALL'), [favorites, setFavorites] = useState<string[]>([]);
-  useEffect(() => { void readFavorites().then(setFavorites); }, []);
+  // The favourites panel as the room was entered: a new heart shows at once on the tile and in the rail's count, and
+  // joins the panel at the next category change, so the games never slide away under the player's finger.
+  const [saved, setSaved] = useState<string[]>([]);
+  useEffect(() => { let alive = true; void readFavorites(playerId).then(codes => { if (alive) { setFavorites(codes); setSaved(codes); } }); return () => { alive = false; }; }, [playerId]);
+  const choose = (next: Section) => { setSaved(favorites); setSection(next); };
   const toggle = (code: string) => setFavorites(previous => {
     const next = previous.includes(code) ? previous.filter(c => c !== code) : [...previous, code];
-    saveFavorites(next); return next;
+    saveFavorites(playerId, next); return next;
   });
   const shown = useMemo(() => games.filter(game => section === 'ALL' || (section === 'FAVORITE' ? favorites.includes(game.code) : sectionOf(game) === section)), [games, section, favorites]);
   // Two rows fill what the top bar and the panels' frames leave; each cabinet keeps a poster's proportions.
@@ -194,7 +232,9 @@ export function VaultLobby({ site, games, balance, playerId, token, floor, loadi
   const roomHeight = Math.floor((space - 30 - PANEL_CHROME - gap * (rows - 1)) / rows);
   const cabinetWidth = Math.round(Math.min((roomHeight - CABINET_CHROME) * TILE_RATIO + CABINET_CHROME, (width - RAIL - 48) / 2.2));
   const cabinetHeight = Math.round(Math.min(roomHeight, (cabinetWidth - CABINET_CHROME) / TILE_RATIO + CABINET_CHROME));
-  const panels = useMemo(() => panelsOf(shown, section), [shown, section]);
+  const panels = useMemo(() => panelsOf(shown, section, saved), [shown, section, saved]);
+  const season = seasonOn(site.content.season) ? site.content.season : null;
+  const waiting = !!loading && !games.length;
   const id = playerId.replace(/-/g, '').slice(0, 8).toUpperCase();
   const logo = site.content.brand.logoImageId;
   // The admin's featured game (or the first one, if it is not on this floor); the lobby's hero switch hides it.
@@ -214,6 +254,7 @@ export function VaultLobby({ site, games, balance, playerId, token, floor, loadi
   return <View style={v.root}>
     <Image source={CASINO.floor} resizeMode="cover" style={v.backdrop} accessibilityIgnoresInvertColors />
     <LinearGradient pointerEvents="none" colors={['#0b0626e6', '#12062b8c', '#12062b70', '#0b0626ee']} locations={[0, .25, .7, 1]} style={StyleSheet.absoluteFill} />
+    {season && <><Snowfall height={height} /><SeasonLights /></>}
     <View style={v.top}>
       <View style={v.player}>
         <Tap haptic="select" accessibilityLabel="Open account" onPress={onAccount}>
@@ -231,7 +272,7 @@ export function VaultLobby({ site, games, balance, playerId, token, floor, loadi
         <Text style={v.brandText} numberOfLines={1}>{logo ? site.platformName.toUpperCase() : <>LOOT<Text style={{ color: c.gold }}>777X</Text></>}</Text>
       </View>
       <View style={v.icons}>
-        <SoundToggle /><InboxButton token={token} />
+        <SoundToggle /><SupportButton token={token} /><InboxButton token={token} />
         <Tap haptic="select" accessibilityLabel="Game history" onPress={onHistory} style={v.icon}><Text style={v.iconText}>◷</Text></Tap>
         <Tap haptic="select" accessibilityLabel="Account" onPress={onAccount} style={v.icon}><Text style={v.iconText}>⚙</Text></Tap>
       </View>
@@ -243,18 +284,21 @@ export function VaultLobby({ site, games, balance, playerId, token, floor, loadi
       <View style={v.rail}>
         {SECTIONS.map(({ key, icon, label }) => {
           const on = key === section;
-          return <Tap key={key} haptic="select" accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={label} onPress={() => setSection(key)} style={v.railTab}>
+          return <Tap key={key} haptic="select" accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={label} onPress={() => choose(key)} style={v.railTab}>
             {on && <LinearGradient colors={['#ff3cac99', '#7a2cff66']} start={{ x: 0, y: .5 }} end={{ x: 1, y: .5 }} style={StyleSheet.absoluteFill} />}
             <Image source={icon} style={[v.railIcon, on && { transform: [{ scale: 1.15 }] }]} resizeMode="contain" />
             <Text style={[v.railLabel, on && { color: '#ffffff' }]} numberOfLines={1}>{label}</Text>
+            {key === 'FAVORITE' && favorites.length > 0 && <Text style={v.railCount}>{favorites.length}</Text>}
           </Tap>;
         })}
       </View>
       <ScrollView key={section} horizontal showsHorizontalScrollIndicator={false} style={{ flex: 1 }} contentContainerStyle={v.rows} decelerationRate="fast">
-        {featured && <Featured game={featured} width={Math.round(cabinetWidth * 1.0)} height={cabinetHeight * rows + gap * (rows - 1) + PANEL_CHROME} float={float} onPlay={() => onPlay(featured)} />}
+        {waiting && <LoadingRoom rows={rows} columns={Math.ceil(width / cabinetWidth)} width={cabinetWidth} height={cabinetHeight} gap={gap} float={float} />}
+        {featured && <Featured game={featured} season={season} width={Math.round(cabinetWidth * 1.0)} height={cabinetHeight * rows + gap * (rows - 1) + PANEL_CHROME} float={float} onPlay={() => onPlay(featured)} />}
         {/* The games in neon panels, a marquee title on each, as the big game rooms group them. */}
         {panels.map(panel => <View key={panel.key} style={v.panel} accessibilityRole="summary" accessibilityLabel={panel.title}>
-          <View style={v.panelHead} pointerEvents="none"><Text style={v.panelTitle} numberOfLines={1}>★ {panel.title} ★</Text></View>
+          {/* A panel one cabinet wide keeps its title inside its own width. */}
+          <View style={[v.panelHead, panel.games.length <= rows && { left: 10 }]} pointerEvents="none"><Text style={v.panelTitle} numberOfLines={1}>{panel.games.length <= rows ? panel.title : `★ ${panel.title} ★`}</Text></View>
           <View style={{ flexDirection: 'row', gap }}>
             {columnsOf(panel.games, rows).map((column, x) => <View key={x} style={{ gap }}>
               {column.map((game, y) => <Cabinet key={game.code} game={game} index={x * rows + y} width={cabinetWidth} height={cabinetHeight} float={float}
@@ -262,7 +306,7 @@ export function VaultLobby({ site, games, balance, playerId, token, floor, loadi
             </View>)}
           </View>
         </View>)}
-        {!shown.length && <View style={[v.empty, { width: width - 32 - RAIL }]}><Text style={v.emptyText}>{loading ? 'Loading games…' : section === 'FAVORITE' ? 'Tap ♡ on a game to keep it here.' : 'No games here yet.'}</Text></View>}
+        {!shown.length && !waiting && <View style={[v.empty, { width: width - 32 - RAIL }]}><Text style={v.emptyText}>{section === 'FAVORITE' ? 'Tap ♡ on a game to keep it here.' : 'No games here yet.'}</Text></View>}
       </ScrollView>
     </View>
     {/* The daily wheel waits bottom right while today's spin is there. */}
@@ -310,6 +354,8 @@ const v = StyleSheet.create({
   featuredScreen: { flex: 1, borderRadius: 15, overflow: 'hidden', alignItems: 'stretch' },
   featuredTile: { borderRadius: 12, borderWidth: 2, borderColor: '#ffe58a' },
   featuredKicker: { marginTop: 4, textAlign: 'center', color: '#ffe58a', fontWeight: '900', fontSize: 12, letterSpacing: 3 },
+  seasonKicker: { letterSpacing: 1, marginHorizontal: 6 },
+  seasonHeadline: { marginHorizontal: 8, textAlign: 'center', color: '#ffffff', fontWeight: '900', fontSize: 16, lineHeight: 18 },
   featuredName: { marginHorizontal: 10, textAlign: 'center', color: '#ffffff', fontWeight: '900', fontStyle: 'italic', fontSize: 24, letterSpacing: .5, textShadowColor: '#ff3cac', textShadowRadius: 12, textShadowOffset: { width: 0, height: 0 } },
   playNow: { alignSelf: 'center', marginBottom: 6, minHeight: 44, paddingHorizontal: 18, borderRadius: 22, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: '#fff3c0' },
   playNowText: { color: '#3b1600', fontWeight: '900', fontSize: 14, letterSpacing: 1.2 },
@@ -329,5 +375,6 @@ const v = StyleSheet.create({
     shadowColor: '#22e1ff', shadowOpacity: .5, shadowRadius: 8, shadowOffset: { width: 0, height: 0 }, elevation: 6 },
   railTab: { flex: 1, maxHeight: 80, minHeight: 44, alignItems: 'center', justifyContent: 'center', marginHorizontal: 6, borderRadius: 14, overflow: 'hidden' },
   railIcon: { width: 34, height: 28 },
+  railCount: { position: 'absolute', top: 4, right: 8, minWidth: 18, paddingHorizontal: 4, borderRadius: 9, overflow: 'hidden', textAlign: 'center', backgroundColor: '#ff3cac', color: '#ffffff', fontSize: 11, lineHeight: 18, fontWeight: '900' },
   railLabel: { color: '#9fc8e8', fontSize: 11, fontWeight: '900', letterSpacing: .5, marginTop: 2 },
 });

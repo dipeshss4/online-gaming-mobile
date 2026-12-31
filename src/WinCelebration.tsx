@@ -81,7 +81,7 @@ export function WinCelebration({ win }: { win: Win | null }) {
         style={[v.banner, tier === 'big' && v.bannerBig, { opacity: enter, transform: [{ scale }] }]}>
         <Text style={v.kicker}>{tier === 'big' ? 'BIG WIN' : tier === 'good' ? 'NICE WIN' : 'WIN'}</Text>
         <Text style={[v.amount, tier === 'big' && { fontSize: 38 }]}>{amount.toFixed(2)}</Text>
-        <Text style={v.under}>{shown.currency} · {shown.multiplier}× your {shown.stake.toFixed(2)}</Text>
+        <Text style={v.under}>{shown.currency} · {Math.round(shown.multiplier * 100) / 100}× your {shown.stake.toFixed(2)}</Text>
       </Animated.View>
     </View>
   </View>;

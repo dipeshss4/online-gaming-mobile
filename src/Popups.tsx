@@ -4,7 +4,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { API_URL, Game, Inbox, inbox as inboxApi } from './api';
 import { Tap } from './Tap';
 import { c, feel, grad, useReducedMotion } from './theme';
-import { sound, useSoundOn } from './sound';
+import { sound, useSoundOn, useSoundVolume } from './sound';
 import { onOpenInbox } from './notifications';
 
 const serif = Platform.OS === 'android' ? 'serif' : 'Georgia';
@@ -135,11 +135,37 @@ function Sparkles() {
   </View>;
 }
 
-/** The player's sound switch: music and effects on or off, remembered on this phone. */
-export function SoundToggle() {
-  const on = useSoundOn();
-  return <Tap haptic="select" accessibilityLabel={on ? 'Sound on. Turn sound off' : 'Sound off. Turn sound on'} accessibilityState={{ selected: on }}
-    onPress={() => void sound.setOn(!on)} style={p.envelope}><Text style={[p.envelopeIcon, !on && { color: c.faint }]}>{on ? '🔊' : '🔇'}</Text></Tap>;
+/**
+ * The speaker, remembered on this phone. In the lobby it switches sound on and off; in a game ({@code withVolume}) it opens a small sheet with
+ * the switch and the player's volume in ten steps (− and + beside a level bar, which screen readers adjust by swiping).
+ */
+export function SoundToggle({ withVolume = false }: { withVolume?: boolean }) {
+  const on = useSoundOn(), volume = useSoundVolume(), [open, setOpen] = useState(false);
+  const icon = <Text style={[p.envelopeIcon, (!on || volume === 0) && { color: c.faint }]}>{on && volume > 0 ? '🔊' : '🔇'}</Text>;
+  if (!withVolume) return <Tap haptic="select" accessibilityLabel={on ? 'Sound on. Turn sound off' : 'Sound off. Turn sound on'} accessibilityState={{ selected: on }}
+    onPress={() => void sound.setOn(!on)} style={p.envelope}>{icon}</Tap>;
+  const step = (by: number) => void sound.setVolume(Math.round((volume + by) / 10) * 10);
+  return <>
+    <Tap haptic="select" accessibilityLabel={`Sound ${on ? 'on' : 'off'}, volume ${volume}. Sound settings`} onPress={() => setOpen(true)} style={p.envelope}>{icon}</Tap>
+    <Modal visible={open} transparent statusBarTranslucent navigationBarTranslucent animationType="fade" supportedOrientations={['landscape-left', 'landscape-right', 'portrait']} onRequestClose={() => setOpen(false)}>
+      <Pressable style={p.soundShade} onPress={() => setOpen(false)} accessibilityLabel="Close sound settings">
+        <Pressable style={p.soundSheet} onPress={() => undefined}>
+          <Text style={p.soundTitle}>SOUND</Text>
+          <Tap haptic="select" accessibilityLabel={on ? 'Sound on. Turn sound off' : 'Sound off. Turn sound on'} accessibilityState={{ selected: on }} onPress={() => void sound.setOn(!on)}
+            style={[p.soundSwitch, on && p.soundSwitchOn]}><Text style={[p.soundSwitchText, on && { color: '#100418' }]}>{on ? 'ON' : 'OFF'}</Text></Tap>
+          <View style={[p.soundRow, !on && { opacity: .45 }]}>
+            <Tap haptic="select" disabled={!on || volume <= 0} accessibilityLabel="Quieter" onPress={() => step(-10)} style={p.soundStep}><Text style={p.soundStepText}>−</Text></Tap>
+            <View style={p.soundBar} accessible accessibilityRole="adjustable" accessibilityLabel="Volume" accessibilityValue={{ min: 0, max: 100, now: volume, text: `${volume} percent` }}
+              accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]} onAccessibilityAction={event => on && step(event.nativeEvent.actionName === 'increment' ? 10 : -10)}>
+              {Array.from({ length: 10 }, (_, i) => <View key={i} style={[p.soundCell, { height: 10 + i * 2.4 }, (i + 1) * 10 <= volume && p.soundCellOn]} />)}
+            </View>
+            <Tap haptic="select" disabled={!on || volume >= 100} accessibilityLabel="Louder" onPress={() => step(10)} style={p.soundStep}><Text style={p.soundStepText}>+</Text></Tap>
+          </View>
+          <Text style={p.soundValue}>{volume}%</Text>
+        </Pressable>
+      </Pressable>
+    </Modal>
+  </>;
 }
 
 // ------------------------------------------------------------------ inbox
@@ -282,6 +308,19 @@ const p = StyleSheet.create({
   coinMark: { color: '#8a4b00', fontWeight: '900', fontSize: 13 },
   envelope: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   envelopeIcon: { color: c.gold, fontSize: 24 },
+  soundShade: { flex: 1, backgroundColor: '#000000a8', alignItems: 'center', justifyContent: 'center', padding: 16 },
+  soundSheet: { width: 300, maxWidth: '100%', gap: 14, alignItems: 'center', padding: 18, borderRadius: 18, borderWidth: 2, borderColor: c.gold, backgroundColor: '#1a0b2c' },
+  soundTitle: { color: c.gold, fontSize: 14, fontWeight: '900', letterSpacing: 3 },
+  soundSwitch: { minWidth: 120, minHeight: 44, borderRadius: 22, borderWidth: 2, borderColor: c.gold, alignItems: 'center', justifyContent: 'center' },
+  soundSwitchOn: { backgroundColor: c.gold },
+  soundSwitchText: { color: c.gold, fontSize: 16, fontWeight: '900', letterSpacing: 2 },
+  soundRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  soundStep: { width: 44, height: 44, borderRadius: 22, borderWidth: 2, borderColor: c.gold, alignItems: 'center', justifyContent: 'center' },
+  soundStepText: { color: c.gold, fontSize: 24, fontWeight: '900', lineHeight: 26 },
+  soundBar: { flexDirection: 'row', alignItems: 'flex-end', gap: 4, height: 44, paddingBottom: 6 },
+  soundCell: { width: 9, borderRadius: 2, backgroundColor: '#ffffff26' },
+  soundCellOn: { backgroundColor: c.gold },
+  soundValue: { color: '#fff', fontSize: 13, fontWeight: '800' },
   badge: { position: 'absolute', right: 2, top: 4, minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4, backgroundColor: c.pink, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: c.ink },
   badgeText: { color: '#fff', fontSize: 11, fontWeight: '900' },
   sheetShade: { flex: 1, backgroundColor: '#06011ab3' },

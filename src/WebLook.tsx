@@ -10,7 +10,7 @@ import { artOf, CASINO, TILE_RATIO, tileOf } from './casinoArt';
 export type Site = { platformName: string; registrationEnabled: boolean; maintenanceMode: boolean; content: {
   brand: { logoGlyph: string; logoImageId?: string; tagline: string; creditsLabel: string; demoBadge: string; legalNotice: string; footerNote: string };
   signIn: { formKicker: string; loginTitle: string; loginSubtitle: string; registerTitle: string; registerSubtitle: string; registrationClosed: string };
-  promo?: import('./Popups').Promo; sound?: import('./sound').SiteSound;
+  promo?: import('./Popups').Promo; sound?: import('./sound').SiteSound; season?: import('./Season').Season;
   lobby: { welcomeLabel: string; heroEnabled: boolean; featuredGameCode: string; heroEyebrow: string; heroHeadline: string; heroAccent: string; heroBody: string; heroNote: string; heroArtLabel: string; quickLinkTitle: string; quickLinkBody: string; libraryEyebrow: string; defaultBadge: string };
 } };
 const serif = Platform.OS === 'android' ? 'serif' : 'Georgia';
@@ -43,7 +43,7 @@ export function AuthLook({ site, children }: { site: Site; children: React.React
   const pictureWidth=Math.max(width,680);
   return <ScrollView style={{backgroundColor:'#12062b'}} contentContainerStyle={{paddingBottom:30}} keyboardShouldPersistTaps="handled"><View style={{height:362,overflow:'hidden'}}><Image source={require('../assets/web/casino-host-login-v1.png')} resizeMode="cover" style={{position:'absolute',width:pictureWidth,height:pictureWidth*916/1717,left:-(pictureWidth-width)*.28,top:0}}/><LinearGradient colors={['#12062b00','#12062b']} style={{flex:1,padding:24}}><Brand site={site}/></LinearGradient></View><View style={w.form}>{children}</View><Text style={[s.small,{textAlign:'center',padding:24}]}>{site.content.brand.legalNotice}</Text></ScrollView>;
 }
-const kind = (game: Game) => game.engine?.layout === 'ROULETTE' ? 'Table games' : game.engineType === 'CRASH' || game.engine?.layout === 'FISH' ? 'Arcade' : 'Slots';
+const kind = (game: Game) => game.engine?.layout === 'ROULETTE' || game.engine?.layout === 'BLACKJACK' || game.engine?.layout === 'COIN_LADDER' || game.engine?.layout === 'MINES_5X5' || game.engine?.layout === 'PEG_DROP' ? 'Table games' : game.engineType === 'CRASH' || game.engine?.layout === 'FISH' ? 'Arcade' : 'Slots';
 export function WebLobby({site,games,onPlay}: {site:Site;games:Game[];onPlay:(g:Game)=>void}) {
   const {width,height}=useWindowDimensions();
   const landscape=width>height;

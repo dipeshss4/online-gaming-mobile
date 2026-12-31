@@ -34,7 +34,7 @@ const AUTO_COUNTS = [10, 25, 50, 100];
 /** The console's frame: polished gold, bright along the top. */
 const GOLD_RIM = ['#fff1b0', '#e0a22a', '#7a4a08', '#c8861a'] as const;
 
-export function GameShell({ game, balance, onBack, backDisabled, status, notice, info, bet, win, spin, controls, overlay, play, children }: {
+export function GameShell({ game, balance, onBack, backDisabled, status, notice, info, bet, win, spin, controls, side, overlay, play, children }: {
   game: Game; balance: Balance | null; onBack: () => void; backDisabled?: boolean;
   /** One line under the game: what is happening now. */
   status?: string;
@@ -46,6 +46,8 @@ export function GameShell({ game, balance, onBack, backDisabled, status, notice,
   spin?: { label: string; onPress: () => void; disabled?: boolean; busy?: boolean; accessibilityLabel?: string };
   /** Replaces bet, WIN and SPIN, for games with their own controls (crash, roulette). */
   controls?: React.ReactNode;
+  /** Extra buttons beside SPIN, keeping bet, WIN and SPIN (Prism Drop's AUTO ×10 / ×25). */
+  side?: React.ReactNode;
   /** Drawn over the whole game: banners and celebrations. */
   overlay?: React.ReactNode;
   /** A reel game's pace and the admin's rules: STOP, TURBO and AUTO. */
@@ -98,7 +100,7 @@ export function GameShell({ game, balance, onBack, backDisabled, status, notice,
       {!upright && <View style={g.logo}><GameLogo game={game} height={compact ? 28 : 40} maxWidth={Math.min(220, width * .22)} /></View>}
       {/* The game's message on a plaque across the top: what is happening, or what the feature pays. */}
       <View style={g.plaqueSlot}>{!upright && !!status && <Plaque text={status} frame={theme.frame} />}</View>
-      <SoundToggle />
+      <SoundToggle withVolume />
       <View style={[g.credits, { borderColor: theme.frame }]}><Text style={g.coin}>$</Text><Text style={g.creditsText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={.7}>{balance ? balance.balance.toFixed(2) : '—'}</Text></View>
     </View>
     {upright && <View style={g.logoRow}><GameLogo game={game} height={38} maxWidth={width - 24} /></View>}
@@ -111,6 +113,7 @@ export function GameShell({ game, balance, onBack, backDisabled, status, notice,
       {controls ?? <>
         <View style={[g.bet, !landscape && width < 600 && g.betStacked]}>{bet}</View>
         {win !== undefined && <View style={g.win}><WinMeter value={win} color="#ffe45c" style={StyleSheet.flatten([g.winValue, compact && { fontSize: 24 }])} /><Text style={g.winLabel}>WIN</Text></View>}
+        {side}
         {play && (play.rules.turboAllowed || play.rules.autoplay.enabled) && <View style={g.side}>
           {play.rules.autoplay.enabled && <Tap haptic="select" accessibilityLabel={auto ? 'Stop autoplay' : 'Autoplay'} accessibilityState={{ selected: auto }}
             disabled={!auto && (busy || !!spin?.disabled)} onPress={() => auto ? stopAuto() : setPicking(true)}
@@ -127,7 +130,7 @@ export function GameShell({ game, balance, onBack, backDisabled, status, notice,
     </LinearGradient>
     </LinearGradient>
     {overlay}
-    <Modal visible={picking} transparent animationType="fade" supportedOrientations={['landscape-left', 'landscape-right', 'portrait']} onRequestClose={() => setPicking(false)}>
+    <Modal visible={picking} transparent statusBarTranslucent navigationBarTranslucent animationType="fade" supportedOrientations={['landscape-left', 'landscape-right', 'portrait']} onRequestClose={() => setPicking(false)}>
       <Pressable style={g.shade} onPress={() => setPicking(false)} accessibilityLabel="Close autoplay">
         <Pressable style={[g.picker, { borderColor: theme.frame }]} onPress={() => undefined}>
           <Text style={g.pickerTitle}>AUTOPLAY</Text>
@@ -139,7 +142,7 @@ export function GameShell({ game, balance, onBack, backDisabled, status, notice,
         </Pressable>
       </Pressable>
     </Modal>
-    <Modal visible={open} transparent animationType="fade" supportedOrientations={['landscape-left', 'landscape-right', 'portrait']} onRequestClose={() => setOpen(false)}>
+    <Modal visible={open} transparent statusBarTranslucent navigationBarTranslucent animationType="fade" supportedOrientations={['landscape-left', 'landscape-right', 'portrait']} onRequestClose={() => setOpen(false)}>
       <Pressable style={g.shade} onPress={() => setOpen(false)} accessibilityLabel="Close game information">
         <Pressable style={[g.sheet, { borderColor: theme.frame }]} onPress={() => undefined}>
           <GameLogo game={game} height={40} />

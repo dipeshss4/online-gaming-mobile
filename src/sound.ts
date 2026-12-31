@@ -2,19 +2,21 @@ import { AppState, Platform } from 'react-native';
 import { useEffect, useState } from 'react';
 import * as SecureStore from 'expo-secure-store';
 import { AudioPlayer, createAudioPlayer, setAudioModeAsync } from 'expo-audio';
-import { GAME_SOUNDS } from './gameSounds';
+import { GAME_SOUNDS, SCENE_MUSIC } from './gameSounds';
 
 /**
- * The app's sound: the website's casino sounds (scripts/make-sounds.mjs renders them), with music per scene and
- * effects for spins, reels, wins and messages. The same settings as the website decide it — Admin → Site content
+ * The app's sound: recorded effects and music from free libraries (scripts/make-library-sounds.py builds them;
+ * assets/sounds/CREDITS.md lists every source), with music per scene and effects for spins, reels, wins and messages. The same settings as the website decide it — Admin → Site content
  * → Sound for the lobby and master volume, Admin → Games → Gameplay & sound for each game — and the player's
- * own switch wins over both. Each game also has a sound of its own (scripts/make-game-sounds.mjs): its music, a
- * sting as it opens and its win jingle; a game without one plays its scene's music.
+ * own switch wins over both. Each game also has a sound of its own (src/gameSounds.ts): its music, a sting as it
+ * opens and its win jingle; a game without one plays its scene's music.
  */
 export type Scene = 'lobby' | 'slots' | 'roulette' | 'crash' | 'fish';
 export type SiteSound = { lobbyMusic: boolean; introSound: boolean; masterVolume: number };
 export type GameSound = { enabled: boolean; music: boolean; effects: boolean; musicVolume: number; effectsVolume: number };
-type Effect = 'chime' | 'spin' | 'reel-stop' | 'lose' | 'win-small' | 'win-good' | 'win-big' | 'crash' | 'cashout' | 'tap' | 'message' | 'fanfare' | 'intro' | 'shot' | 'coins' | 'reel-land' | 'tease' | 'bigwin' | 'tick';
+type Effect = 'chime' | 'spin' | 'reel-stop' | 'lose' | 'win-small' | 'win-good' | 'win-big' | 'crash' | 'cashout' | 'tap' | 'message' | 'fanfare' | 'intro' | 'shot' | 'coins' | 'reel-land' | 'tease' | 'bigwin' | 'tick' | GemNote | PegNote | 'slot-low' | 'slot-win' | 'slot-big' | 'card';
+type GemNote = 'gem-1' | 'gem-2' | 'gem-3' | 'gem-4' | 'gem-5' | 'gem-6' | 'gem-7' | 'gem-8' | 'gem-9' | 'gem-10';
+type PegNote = 'peg-1' | 'peg-2' | 'peg-3' | 'peg-4' | 'peg-5' | 'peg-6' | 'peg-7' | 'peg-8';
 
 const EFFECTS: Record<Effect, number> = {
   chime: require('../assets/sounds/chime.wav'), spin: require('../assets/sounds/spin.wav'), 'reel-stop': require('../assets/sounds/reel-stop.wav'),
@@ -23,19 +25,26 @@ const EFFECTS: Record<Effect, number> = {
   tap: require('../assets/sounds/tap.wav'), message: require('../assets/sounds/message.wav'), fanfare: require('../assets/sounds/fanfare.wav'),
   intro: require('../assets/sounds/intro.wav'), shot: require('../assets/sounds/shot.wav'), coins: require('../assets/sounds/coins.wav'),
   'reel-land': require('../assets/sounds/reel-land.wav'), tease: require('../assets/sounds/tease.wav'), bigwin: require('../assets/sounds/bigwin.wav'), tick: require('../assets/sounds/tick.wav'),
+  'gem-1': require('../assets/sounds/gem-1.wav'), 'gem-2': require('../assets/sounds/gem-2.wav'), 'gem-3': require('../assets/sounds/gem-3.wav'),
+  'gem-4': require('../assets/sounds/gem-4.wav'), 'gem-5': require('../assets/sounds/gem-5.wav'), 'gem-6': require('../assets/sounds/gem-6.wav'),
+  'gem-7': require('../assets/sounds/gem-7.wav'), 'gem-8': require('../assets/sounds/gem-8.wav'), 'gem-9': require('../assets/sounds/gem-9.wav'),
+  'gem-10': require('../assets/sounds/gem-10.wav'),
+  'peg-1': require('../assets/sounds/peg-1.wav'), 'peg-2': require('../assets/sounds/peg-2.wav'), 'peg-3': require('../assets/sounds/peg-3.wav'),
+  'peg-4': require('../assets/sounds/peg-4.wav'), 'peg-5': require('../assets/sounds/peg-5.wav'), 'peg-6': require('../assets/sounds/peg-6.wav'),
+  'peg-7': require('../assets/sounds/peg-7.wav'), 'peg-8': require('../assets/sounds/peg-8.wav'),
+  card: require('../assets/sounds/card.wav'), 'slot-low': require('../assets/sounds/slot-low.wav'), 'slot-win': require('../assets/sounds/slot-win.wav'), 'slot-big': require('../assets/sounds/slot-big.wav'),
 };
-const MUSIC: Record<Scene, number> = {
-  lobby: require('../assets/sounds/music-lobby.wav'), slots: require('../assets/sounds/music-slots.wav'),
-  roulette: require('../assets/sounds/music-roulette.wav'), crash: require('../assets/sounds/music-crash.wav'),
-  fish: require('../assets/sounds/music-fish.wav'),
-};
+const MUSIC: Record<Scene, number> = SCENE_MUSIC;
 const FULL: GameSound = { enabled: true, music: true, effects: true, musicVolume: 70, effectsVolume: 80 };
 const KEY = 'loot777x-sound';
+/** The player's own volume (the speaker in a game's bar), 0–100, on top of the operator's master volume. */
+const VOLUME_KEY = 'loot777x-volume';
 
-const store = {
-  async read() { try { return Platform.OS === 'web' ? localStorage.getItem(KEY) : await SecureStore.getItemAsync(KEY); } catch { return null; } },
-  async write(value: string) { try { if (Platform.OS === 'web') localStorage.setItem(KEY, value); else await SecureStore.setItemAsync(KEY, value); } catch { /* remembered for this run only */ } },
-};
+const saved = (key: string) => ({
+  async read() { try { return Platform.OS === 'web' ? localStorage.getItem(key) : await SecureStore.getItemAsync(key); } catch { return null; } },
+  async write(value: string) { try { if (Platform.OS === 'web') localStorage.setItem(key, value); else await SecureStore.setItemAsync(key, value); } catch { /* remembered for this run only */ } },
+});
+const store = saved(KEY), volumeStore = saved(VOLUME_KEY);
 
 class SoundDirector {
   private on = true;
@@ -53,6 +62,8 @@ class SoundDirector {
   private effects = new Map<Effect, AudioPlayer[]>();
   private turn = new Map<Effect, number>();
   private listeners = new Set<(on: boolean) => void>();
+  private volume = 100;
+  private volumeListeners = new Set<(volume: number) => void>();
   private started = false;
 
   /** Loads the player's choice and sets up playback. Sound is on until the player turns it off. */
@@ -60,7 +71,9 @@ class SoundDirector {
     if (this.started) return;
     this.started = true;
     this.on = (await store.read()) !== 'off';
-    this.emit();
+    const savedVolume = await volumeStore.read(), volume = Number(savedVolume);
+    if (savedVolume !== null && Number.isFinite(volume) && volume >= 0 && volume <= 100) this.volume = volume;
+    this.emit(); this.emitVolume();
     try { await setAudioModeAsync({ playsInSilentMode: true, interruptionMode: 'mixWithOthers', shouldPlayInBackground: false }); } catch { /* the defaults still play */ }
     AppState.addEventListener('change', state => { if (state === 'active') this.applyMusic(); else this.music?.pause(); });
   }
@@ -68,6 +81,19 @@ class SoundDirector {
   isOn() { return this.on; }
   subscribe(listener: (on: boolean) => void) { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; }
   private emit() { for (const listener of this.listeners) listener(this.on); }
+
+  getVolume() { return this.volume; }
+  subscribeVolume(listener: (volume: number) => void) { this.volumeListeners.add(listener); return () => { this.volumeListeners.delete(listener); }; }
+  private emitVolume() { for (const listener of this.volumeListeners) listener(this.volume); }
+
+  /** The player's volume, 0–100, remembered on this device. Music follows at once; the next effect plays at it. */
+  async setVolume(volume: number) {
+    this.volume = Math.max(0, Math.min(100, Math.round(volume)));
+    this.emitVolume();
+    this.applyMusic();
+    if (this.on) this.play('tick');
+    await volumeStore.write(String(this.volume));
+  }
 
   async setOn(on: boolean) {
     this.on = on;
@@ -103,7 +129,7 @@ class SoundDirector {
     if (volume <= 0) return;
     try {
       const pool = this.effects.get(effect) ?? [];
-      const size = effect === 'reel-stop' || effect === 'reel-land' || effect === 'tap' || effect === 'tick' ? 3 : 1;
+      const size = effect === 'reel-stop' || effect === 'reel-land' || effect === 'tap' || effect === 'tick' || effect === 'card' || effect.startsWith('peg-') ? 3 : 1;
       let index = this.turn.get(effect) ?? 0;
       if (!pool[index]) { pool[index] = createAudioPlayer(EFFECTS[effect]); this.effects.set(effect, pool); }
       this.turn.set(effect, (index + 1) % size);
@@ -112,6 +138,12 @@ class SoundDirector {
       void player.seekTo(0).then(() => player.play(), () => player.play());
     } catch { /* a missing sound never stops play */ }
   }
+  /** A gem found in Gem Sweep: a note a step higher for each gem of the round, up to the tenth. */
+  gem(count: number) { this.play(`gem-${Math.max(1, Math.min(10, count))}` as GemNote); }
+  /** A peg hit by a Prism Drop ball on row {@code row} of {@code rows}: a tick that climbs toward the slots. */
+  peg(row: number, rows: number) { this.play(`peg-${1 + Math.round(7 * row / Math.max(1, rows - 1))}` as PegNote); }
+  /** A Prism Drop ball in its slot: a knock below the bet, a chord at or above it, a bigger one from 10×. */
+  slot(multiplier: number) { this.play(multiplier < 1 ? 'slot-low' : multiplier >= 10 ? 'slot-big' : 'slot-win'); }
   /** The round's result: the game's own win jingle (or a fanfare that grows with the multiplier), a soft tone for a loss. */
   result(multiplier: number) {
     if (multiplier > 0 && multiplier < 10 && this.playGame('win')) return;
@@ -142,7 +174,7 @@ class SoundDirector {
   welcome() { if (this.site.introSound) this.play('fanfare'); }
 
   // ---- music
-  private level() { return Math.max(0, Math.min(100, this.site.masterVolume)) / 100 * .9; }
+  private level() { return Math.max(0, Math.min(100, this.site.masterVolume)) / 100 * .9 * this.volume / 100; }
   private applyMusic() {
     const scene = this.scene;
     const wanted = this.on && scene && (scene === 'lobby' ? this.site.lobbyMusic : this.mix.enabled && this.mix.music) ? scene : null;
@@ -173,6 +205,13 @@ function release(player: AudioPlayer | null | undefined) {
   if (!player) return;
   try { player.pause(); } catch { /* already stopped */ }
   try { player.remove(); } catch { /* already released */ }
+}
+
+/** The player's volume, 0–100, for the sound panel. */
+export function useSoundVolume() {
+  const [volume, setVolume] = useState(sound.getVolume());
+  useEffect(() => sound.subscribeVolume(setVolume), []);
+  return volume;
 }
 
 /** The player's sound switch, for the speaker button. */

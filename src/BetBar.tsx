@@ -32,7 +32,7 @@ export function BetBar({ value, onChange, min, max, disabled = false, label = 'B
   const down = () => off ? undefined : index <= 0 && exact ? (allowOff ? onChange(0) : undefined) : onChange(steps[Math.max(0, exact ? index - 1 : index)]);
   const up = () => onChange(off ? min : steps[Math.min(steps.length - 1, index + 1)]);
   const atMin = off || (!allowOff && cents(value) <= cents(min)), atMax = !off && cents(value) >= cents(top);
-  const picker = <Modal visible={open} transparent animationType="fade" supportedOrientations={['landscape-left', 'landscape-right', 'portrait']} onRequestClose={() => setOpen(false)}>
+  const picker = <Modal visible={open} transparent statusBarTranslucent navigationBarTranslucent animationType="fade" supportedOrientations={['landscape-left', 'landscape-right', 'portrait']} onRequestClose={() => setOpen(false)}>
       <Pressable style={b.shade} onPress={() => setOpen(false)} accessibilityLabel="Close bet picker">
         <Pressable style={b.sheet} onPress={() => undefined} accessibilityLabel="Choose your bet">
           <View style={b.sheetHead}><Text style={b.sheetTitle}>{inline ? label : 'CHOOSE YOUR BET'}</Text><Text style={b.sheetRange}>{min.toFixed(2)} – {top.toFixed(2)}</Text></View>

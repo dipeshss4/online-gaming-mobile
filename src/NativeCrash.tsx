@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AppState, LayoutChangeEvent, Platform, StyleSheet, Text, View } from 'react-native';
+import { AppState, Image, LayoutChangeEvent, Platform, StyleSheet, Text, View } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import { randomUUID } from 'expo-crypto';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -21,6 +21,8 @@ type Attempt = { requestId: string; stakeOne: number; stakeTwo: number };
 /** Where the local clock stands against the server's, and how fast this flight climbs. */
 type Anchor = { id: string; started: number; offset: number; growth: number };
 
+/** Our own drawings (scripts/draw-ascent.mjs). */
+const ART = { SKY: require('../assets/ascent/SKY.png'), PLANE: require('../assets/ascent/PLANE.png'), FLYING: require('../assets/ascent/FLYING.png'), BURST: require('../assets/ascent/BURST.png') };
 const SEGMENTS = 36;
 const FRAME_MS = 33;
 
@@ -154,7 +156,7 @@ export function NativeCrash({ game, token, userId, balance = null, onClose, onSe
 
   const total = stakes.map(Number).reduce((a, b) => a + (Number.isFinite(b) ? b : 0), 0);
 
-  const caption = crashed ? `FLEW AWAY AT ${shown.toFixed(2)}×` : collected ? 'CASHED OUT' : flying ? 'CLIMBING · CASH OUT BEFORE IT FLIES AWAY' : 'SET YOUR BETS AND LAUNCH';
+  const caption = crashed ? `CRASHED AT ${shown.toFixed(2)}×` : collected ? 'CASHED OUT' : flying ? 'CLIMBING · CASH OUT BEFORE IT CRASHES' : 'SET YOUR BETS AND LAUNCH';
   const editable = !busy && !attempt && !flying;
   // On an upright phone the console wraps: each bet gets its own row, then the launch button.
   const upright = window.height > window.width && window.width < 600;
@@ -187,6 +189,7 @@ export function NativeCrash({ game, token, userId, balance = null, onClose, onSe
         </Tap>}
     </>}>
     {stage => <LinearGradient colors={['#3a0f5e', '#1c0b4d', '#0e0822']} style={[x.sky, { width: stage.width - 8, height: stage.height - 6 }]} onLayout={measure}>
+      <Image source={ART.SKY} resizeMode="cover" style={{ position: 'absolute', top: 0, left: 0, width: stage.width - 8, height: stage.height - 6 }} accessibilityIgnoresInvertColors />
       {[0.25, 0.5, 0.75].map(f => <View key={f} style={[x.gridLine, { top: pad.top + f * (size.h - pad.top - pad.bottom) }]} />)}
       <View style={[x.axis, { left: pad.left, bottom: pad.bottom, width: Math.max(0, size.w - pad.left - 12) }]} />
       <View style={[x.axisY, { left: pad.left, bottom: pad.bottom, top: pad.top - 20 }]} />
@@ -197,10 +200,11 @@ export function NativeCrash({ game, token, userId, balance = null, onClose, onSe
         const dx = b.x - a.x, dy = b.y - a.y, length = Math.hypot(dx, dy);
         return <View key={i} style={[x.segment, { width: length + 1, left: (a.x + b.x) / 2 - (length + 1) / 2, top: (a.y + b.y) / 2 - 1.5, backgroundColor: tone, opacity: 0.35 + 0.65 * (i / SEGMENTS), transform: [{ rotate: `${Math.atan2(dy, dx)}rad` }] }]} />;
       })}
-      {size.w > 0 && <Text style={[x.plane, { left: head.x - 20, top: head.y - 26, color: tone, transform: [{ rotate: crashed ? '0deg' : `${-Math.min(angle, 1.2)}rad` }] }]}>{crashed ? '💥' : '✈'}</Text>}
+      {size.w > 0 && (crashed ? <Image source={ART.BURST} style={{ position: 'absolute', width: 84, height: 84, left: head.x - 42, top: head.y - 42 }} />
+        : <Image source={flying ? ART.FLYING : ART.PLANE} style={{ position: 'absolute', width: 88, height: 55, left: Math.max(4, head.x - 44), top: head.y - 32, transform: [{ rotate: `${-Math.min(angle, 1.2) * .8}rad` }] }} />)}
       <View pointerEvents="none" style={x.center}>
         <Text accessibilityLiveRegion="polite" style={[x.multiplier, { color: crashed ? '#ef7b6b' : collected ? t.win : '#fff1d2' }]}>{shown.toFixed(2)}×</Text>
-        <Text style={[x.caption, { color: tone }]}>{crashed ? 'FLEW AWAY' : collected ? 'CASHED OUT' : flying ? 'CLIMBING' : round ? 'PLACE YOUR NEXT BET' : 'PLACE YOUR BET'}</Text>
+        <Text style={[x.caption, { color: tone }]}>{crashed ? 'CRASHED' : collected ? 'CASHED OUT' : flying ? 'CLIMBING' : round ? 'PLACE YOUR NEXT BET' : 'PLACE YOUR BET'}</Text>
       </View>
     </LinearGradient>}
   </GameShell>;
@@ -209,15 +213,14 @@ export function NativeCrash({ game, token, userId, balance = null, onClose, onSe
 const x = StyleSheet.create({
   topBar: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   liveDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#6d6878' },
-  sky: { borderRadius: 18, borderWidth: 2, borderColor: '#22e1ff88', overflow: 'hidden' },
+  sky: { borderRadius: 18, borderWidth: 2, borderColor: '#e8c45a', overflow: 'hidden' },
   gridLine: { position: 'absolute', left: 0, right: 0, height: 1, backgroundColor: '#ffffff0a' },
   axis: { position: 'absolute', height: 1, backgroundColor: '#bdc6d533' },
   axisY: { position: 'absolute', width: 1, backgroundColor: '#bdc6d533' },
   recent: { position: 'absolute', top: 10, left: 10, right: 10, flexDirection: 'row', gap: 6, overflow: 'hidden' },
   recentChip: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999 },
   recentText: { fontSize: 11, fontWeight: '800' },
-  segment: { position: 'absolute', height: 3, borderRadius: 2 },
-  plane: { position: 'absolute', width: 40, textAlign: 'center', fontSize: 34 },
+  segment: { position: 'absolute', height: 5, borderRadius: 2 },
   center: { position: 'absolute', left: 0, right: 0, top: 38, alignItems: 'center' },
   multiplier: { fontSize: 58, fontWeight: '900', letterSpacing: -1, fontVariant: ['tabular-nums'] },
   caption: { fontSize: 12, fontWeight: '800', letterSpacing: 2 },

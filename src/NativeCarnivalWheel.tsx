@@ -14,7 +14,7 @@ import { MarqueeFrame } from './fx/MarqueeFrame';
 import { Paylines } from './fx/Paylines';
 import { sound } from './sound';
 import { GameShell, PayRow, Rules } from './GameShell';
-import { usePace } from './playControls';
+import { playOut, usePace } from './playControls';
 
 /**
  * Carnival Wheel 7s in the app: five reels, three rows, forty lines and a prize wheel at the left of the reels. The
@@ -37,6 +37,9 @@ const ART: Record<string, number> = {
 };
 const DISC = require('../assets/carnival-wheel/DISC.png');
 const STRIP = ['SEVEN', 'CHERRY', 'BAR2', 'WHEEL', 'DOLLAR', 'BAR1', 'WILD', 'BAR3', 'TICKET', 'CHERRY', 'DOLLAR', 'WHEEL'];
+/** What one reel can land: the TICKET only on reels 1, 3 and 5, and not in the free games. */
+const stripOf = (reel: number, free: boolean) => free || reel % 2 ? STRIP.filter(cell => cell !== 'TICKET') : STRIP;
+const OPENING = ['SEVEN', 'BAR1', 'DOLLAR', 'WHEEL', 'TICKET', 'CHERRY', 'WILD', 'WHEEL', 'DOLLAR', 'CHERRY', 'BAR2', 'BAR3', 'DOLLAR', 'BAR1', 'DOLLAR'];
 const LINE_COLOURS = ['#ffd84a', '#ff5ab4', '#5ad8ff', '#7aff8a', '#ff9a3a', '#c48aff', '#ff6a6a', '#5affd8', '#fff07a', '#ff8ad8'];
 const cash = (n: number) => n.toFixed(2);
 const bar = (cell: string) => cell.startsWith('BAR');
@@ -82,13 +85,15 @@ export function NativeCarnivalWheel({ game, token, userId, initialBalance, onClo
   const [stake, setStake] = useState(Math.max(game.minStake, .4)), [wallet, setWallet] = useState(initialBalance);
   const [pending, setPending] = useState<PendingBet | null>(null), [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [reduced, setReduced] = useState(false);
-  const [screen, setScreen] = useState<string[]>(() => Array.from({ length: CELLS }, (_, i) => STRIP[(i * 5) % STRIP.length]));
+  const [screen, setScreen] = useState<string[]>(OPENING);
   const [stopped, setStopped] = useState(REELS), [wins, setWins] = useState<LineWin[]>([]), [shown, setShown] = useState<number | null>(null);
   const [lineLabel, setLineLabel] = useState(''), [lit, setLit] = useState<Set<number>>(new Set());
   const [big, setBig] = useState<string | null>(null), [free, setFree] = useState<{ game: number; of: number } | null>(null);
   const [plaque, setPlaque] = useState<number | null>(null), [banner, setBanner] = useState<string | null>(null), [wheelX, setWheelX] = useState<number | null>(null);
   const [meter, setMeter] = useState(0), [win, setWin] = useState<Win | null>(null), [centred, setCentred] = useState(false);
-  const [status, setStatus] = useState('SIX OR MORE WHEELS SPIN THE WHEEL');
+  const [status, setStatus] = useState('SIX WHEELS SPIN THE PRIZE WHEEL');
+  // The reel a feature hangs on: it runs on, glowing, while the plaque says what it is waiting for.
+  const [teaseFrom, setTeaseFrom] = useState<number | null>(null), linePays = useRef(0);
   const alive = useRef(true), lock = useRef(false);
   const slam = useRef(new Animated.Value(0)).current, centre = useRef(new Animated.Value(0)).current, turn = useRef(new Animated.Value(0)).current;
   const bigIn = useRef(new Animated.Value(0)).current, angle = useRef(0);
@@ -113,6 +118,7 @@ export function NativeCarnivalWheel({ game, token, userId, initialBalance, onClo
       if (!alive.current) return;
       setPlaque(amount * i / steps); setMeter(from + amount * i / steps);
       if (i % 2 === 0) sound.play('tick');
+      if (play.pace.hurried) i = steps;
       await wait(ms / steps);
     }
   }
@@ -127,12 +133,13 @@ export function NativeCarnivalWheel({ game, token, userId, initialBalance, onClo
     const target = (((spin.segment + .5) * step - 180) % 360 + 360) % 360, current = ((angle.current % 360) + 360) % 360;
     const next = angle.current + 360 * 6 + ((target - current + 360) % 360);
     angle.current = next; sound.play('spin'); sound.play('tease');
-    await run(Animated.timing(turn, { toValue: next, duration: reduced ? 1 : 7000, easing: Easing.bezier(.12, .6, .1, 1), useNativeDriver: true }));
+    await playOut(play.pace, 7000, ms => Animated.timing(turn, { toValue: next, duration: ms, easing: Easing.bezier(.12, .6, .1, 1), useNativeDriver: true }),
+      () => Animated.timing(turn, { toValue: next, duration: 350, easing: Easing.out(Easing.quad), useNativeDriver: true }));
     feel('heavy'); sound.play('coins'); await wait(500);
     await run(Animated.timing(centre, { toValue: 0, duration: reduced ? 1 : 800, easing: Easing.inOut(Easing.quad), useNativeDriver: true }));
     setCentred(false);
     const prize = segments[spin.segment] * spin.multiplier * stakeOf;
-    setStatus(`WHEEL · ${cash(segments[spin.segment] * stakeOf)}${spin.multiplier > 1 ? ` ×${spin.multiplier}` : ''}`);
+    setStatus(`WHEEL · ${cash(segments[spin.segment] * stakeOf)}${spin.multiplier > 1 ? ` × ${spin.multiplier} = ${cash(prize)}` : ''}`);
     await countUp(from, prize, 3500); await wait(600); setPlaque(null); setWheelX(null);
     return prize;
   }
@@ -152,6 +159,7 @@ export function NativeCarnivalWheel({ game, token, userId, initialBalance, onClo
       await clearPending(userId); setPending(null);
       if (!alive.current) return;
       const round = parseRound(data.symbols), perLine = data.stake / Math.max(1, lines.length);
+      linePays.current = perLine;
       let running = 0;
       /** One screen: the reels land left to right (reels 2-4 as one BIG symbol in free games), then its lines. */
       const playScreen = async (cells: string[], bigSymbol: string | null, first: boolean) => {
@@ -166,9 +174,14 @@ export function NativeCarnivalWheel({ game, token, userId, initialBalance, onClo
             Animated.spring(bigIn, { toValue: 1, friction: 5, tension: 90, useNativeDriver: true }).start();
             feel('heavy'); sound.play('reel-stop'); await wait(500); reel = 4; continue;
           }
+          if (!bigSymbol) {
+            const down = (symbol: string) => cells.filter((cell, i) => i % REELS < reel - 1 && cell === symbol).length;
+            const waiting = reel % 2 && down('TICKET') === 2 ? 'ONE MORE TICKET STARTS THE FREE GAMES' : down('WHEEL') === 5 ? 'ONE MORE WHEEL SPINS THE PRIZE WHEEL' : null;
+            if (waiting) { setTeaseFrom(reel - 1); setStatus(waiting); sound.play('tease'); await wait(1000); setTeaseFrom(null); setStatus('GOOD LUCK!'); if (!alive.current) return false; }
+          }
           setStopped(reel); sound.play('reel-land'); await wait(first ? 260 : 180);
         }
-        const found = winningLines(cells, lines);
+        const found = winningLines(cells, lines).sort((a, b) => b.pays - a.pays);
         if (found.length) {
           await wait(300); setWins(found);
           const total = found.reduce((sum, line) => sum + line.pays, 0) * perLine;
@@ -205,7 +218,7 @@ export function NativeCarnivalWheel({ game, token, userId, initialBalance, onClo
       }
       if (!alive.current) return;
       setMeter(data.payout); setWallet(current => current ? { ...current, balance: data.balance, currency: data.currency } : current);
-      setStatus(data.payout > 0 ? `WIN ${cash(data.payout)}` : 'SIX OR MORE WHEELS SPIN THE WHEEL');
+      setStatus(data.payout > 0 ? `WIN ${cash(data.payout)}` : 'SIX WHEELS SPIN THE PRIZE WHEEL');
       feel(data.payout > 0 ? 'win' : 'tap'); sound.result(data.payout > 0 ? data.multiplier : 0);
       if (data.payout > 0) setWin({ payout: data.payout, stake: data.stake, multiplier: data.multiplier, currency: data.currency, id: data.betId });
       play.pace.report({ payout: data.payout, stake: data.stake, multiplier: data.multiplier });
@@ -213,11 +226,18 @@ export function NativeCarnivalWheel({ game, token, userId, initialBalance, onClo
     } catch (e) {
       if (!alive.current) return;
       if (!pending && e instanceof ApiError && [400, 401, 403, 404, 422, 429].includes(e.status)) await clearPending(userId).then(() => setPending(null)).catch(() => {});
-      feel('warn'); setStatus('SIX OR MORE WHEELS SPIN THE WHEEL');
+      feel('warn'); setStatus('SIX WHEELS SPIN THE PRIZE WHEEL');
       setError(`${e instanceof Error ? e.message : 'Unable to play'}${submitted ? ' If a bet is pending, use Recover with the same request ID.' : ''}`);
-    } finally { lock.current = false; if (alive.current) { setBusy(false); setStopped(REELS); setFree(null); setBig(null); } }
+    } finally { lock.current = false; if (alive.current) { setBusy(false); setTeaseFrom(null); setStopped(REELS); setFree(null); setBig(null); } }
   }
 
+  // After the round, the winning lines keep taking turns until the next spin.
+  useEffect(() => {
+    if (busy || !wins.length || reduced) return;
+    let k = 0;
+    const timer = setInterval(() => { const line = wins[k % wins.length]; setShown(line.index); setLineLabel(cash(line.pays * linePays.current)); k++; }, 1300);
+    return () => clearInterval(timer);
+  }, [busy, wins, reduced]);
   const drawn = shown === null ? wins : wins.filter(line => line.index === shown);
   const litBy = new Map<number, string>();
   for (const line of drawn) for (const cell of line.cells.slice(0, line.count)) if (!litBy.has(cell)) litBy.set(cell, LINE_COLOURS[line.index % LINE_COLOURS.length]);
@@ -253,7 +273,7 @@ export function NativeCarnivalWheel({ game, token, userId, initialBalance, onClo
         <View style={{ zIndex: 1, elevation: 1 }}><MarqueeFrame colors={free ? ['#fff6c0', '#e8a81a', '#5a3a04'] : ['#fff0b0', '#d0181a', '#3a0408']} bulb="#ffe8a0" excited={wins.length > 0 || !!free || lit.size > 0} reduced={reduced}>
           <LinearGradient colors={free ? ['#3a0a4a', '#14061c'] : ['#3a0610', '#14020a']} style={k.cabinet}>
             <View style={k.reels}>{Array.from({ length: REELS }, (_, reel) => <SpinReel key={reel} index={reel} size={cell} width={cell * 1.08} reduced={reduced}
-              strip={STRIP} spinning={busy && stopped <= reel} cells={[0, 1, 2].map(row => screen[row * REELS + reel])} dim={wins.length > 0 || lit.size > 0}
+              strip={stripOf(reel, !!free)} spinning={busy && stopped <= reel} tease={busy && teaseFrom === reel && stopped <= reel} cells={[0, 1, 2].map(row => screen[row * REELS + reel])} dim={wins.length > 0 || lit.size > 0}
               special={symbol => symbol === 'TICKET' || symbol === 'WHEEL' || symbol === WILD}
               lit={row => { const i = row * REELS + reel; return litBy.get(i) ?? (lit.has(i) ? '#ffd84a' : null); }}
               style={big && reel >= 1 && reel <= 3 ? { opacity: 0 } : undefined}

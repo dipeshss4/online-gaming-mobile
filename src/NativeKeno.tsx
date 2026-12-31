@@ -46,10 +46,13 @@ export function NativeKeno({ game, token, userId, initialBalance, onClose, onSet
   const NUMBERS = Number(art.numbers ?? 80), DRAWN = Number(art.drawn ?? 20), MAX_PICKS = Number(art.maxPicks ?? 10);
   // Hexa Keno: a win spins the Hex Spinner, whose faces multiply it.
   const faces = art.hexFaces ? art.hexFaces.split(',').map(Number) : [], [spinAt, setSpinAt] = useState<number | null>(null);
-  const [picks, setPicks] = useState<number[]>([]), [stake, setStake] = useState(String(game.minStake));
+  const [picks, showPicks] = useState<number[]>([]), [stake, setStake] = useState(String(game.minStake));
   const [wallet, setWallet] = useState(initialBalance), [pending, setPending] = useState<PendingBet | null>(null);
   const [ready, setReady] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState('');
   const [drawn, setDrawn] = useState<number[]>([]), [result, setResult] = useState<PlayResult | null>(null), [win, setWin] = useState<Win | null>(null);
+  // The numbers as they are this instant: taps can come faster than the screen redraws, and none may be missed.
+  const now = useRef<number[]>([]), setPicks = (numbers: number[]) => { now.current = numbers; showPicks(numbers); };
+  const [teasing, setTeasing] = useState(false);
   const locked = useRef(false), alive = useRef(true), fast = useRef(false);
 
   useEffect(() => {
@@ -70,9 +73,14 @@ export function NativeKeno({ game, token, userId, initialBalance, onClose, onSet
   const starHit = starball !== null && shownPicks.includes(starball) && !!result && result.payout > 0;
   const table = paysFor(game, shownPicks.length);
   const editable = !busy && !pending;
+  // The pays in money on this bet, and the row reached so far: WIN climbs with each hit that pays more.
+  const amount = pending?.gameCode === game.code ? pending.stake : Number(stake) || game.minStake;
+  const reached = drawn.length ? table.find(line => line.hits === hits) : undefined, nextRow = [...table].reverse().find(line => line.hits > hits);
+  const lastBall = drawn[drawn.length - 1];
 
   function toggle(n: number) {
-    if (!editable) return;
+    if (!editable || locked.current) return;
+    const picks = now.current;
     setError(''); setResult(null); setDrawn([]); setWin(null); setSpinAt(null);
     if (picks.includes(n)) { setPicks(picks.filter(p => p !== n)); sound.play('tap'); return; }
     if (picks.length >= MAX_PICKS) { setError(`Mark up to ${MAX_PICKS} numbers.`); feel('warn'); return; }
@@ -90,6 +98,7 @@ export function NativeKeno({ game, token, userId, initialBalance, onClose, onSet
   async function play() {
     if (locked.current || !ready || (pending && pending.gameCode !== game.code)) return;
     const amount = Number(stake), max = Math.min(game.maxStake, 1000);
+    const picks = now.current;
     if (!pending && !picks.length) { setError('Mark at least one number.'); return; }
     if (!pending && (!/^\d+(\.\d{1,2})?$/.test(stake) || amount < game.minStake || amount > max)) { setError(`Enter a bet between ${game.minStake} and ${max}, with at most 2 decimals.`); return; }
     if (!pending && wallet && amount > wallet.balance) { setError('Insufficient available balance.'); return; }
@@ -109,7 +118,11 @@ export function NativeKeno({ game, token, userId, initialBalance, onClose, onSet
       // The balls come out one at a time; a ball on the ticket gets its own sound.
       for (let i = 1; i <= balls.length && alive.current; i++) {
         // The Starball comes last, after a pause.
-        if (starX && i === balls.length) { sound.play('tease'); await pace.pace.wait(900); }
+        // Only where catching it would pay: otherwise it is one more ball.
+        if (starX && i === balls.length) {
+          const caught = balls.slice(0, -1).filter(n => mine.includes(n)).length;
+          if (caught < mine.length && paysFor(game, mine.length).some(line => line.hits === caught + 1)) { setTeasing(true); sound.play('tease'); await pace.pace.wait(1100); setTeasing(false); }
+        }
         setDrawn(balls.slice(0, i));
         if (mine.includes(balls[i - 1])) { sound.play('reel-stop'); feel('select'); }
         if (starX && i === balls.length && mine.includes(balls[i - 1])) { sound.play('bigwin'); feel('heavy'); }
@@ -145,7 +158,7 @@ export function NativeKeno({ game, token, userId, initialBalance, onClose, onSet
 
   const hexCell = (n: number, w: number) => {
     const marked = shownPicks.includes(n), out = drawn.includes(n), [edge, fill, ink] = HEX_LOOK[marked && out ? 'hit' : marked ? 'marked' : out ? 'out' : 'plain'];
-    return <Tap key={n} haptic="none" offscreen disabled={!editable} accessibilityLabel={`Number ${n}${marked ? ', marked' : ''}${out ? ', drawn' : ''}`} accessibilityState={{ selected: marked }}
+    return <Tap key={n} haptic="none" offscreen accessibilityLabel={`Number ${n}${marked ? ', marked' : ''}${out ? ', drawn' : ''}`} accessibilityState={{ selected: marked, disabled: !editable }}
       onPress={() => toggle(n)} style={{ width: w, height: w * 2 / ROOT3, alignItems: 'center', justifyContent: 'center' }}>
       <Hex w={w} color={edge}><View style={{ position: 'absolute' }}><Hex w={w * .86} color={fill} /></View>
         <Text style={[k.number, { color: ink, fontSize: Math.max(11, w * .36) }]}>{n}</Text></Hex>
@@ -160,9 +173,9 @@ export function NativeKeno({ game, token, userId, initialBalance, onClose, onSet
   const board = (cell: number, columns: number) => <View style={[k.board, { width: cell * columns + 12 }]} accessibilityLabel="Keno board">
     {Array.from({ length: NUMBERS }, (_, i) => i + 1).map(n => {
       const marked = shownPicks.includes(n), out = drawn.includes(n), hit = marked && out, star = n === starball;
-      return <Tap key={n} haptic="none" offscreen disabled={!editable} accessibilityLabel={`Number ${n}${marked ? ', marked' : ''}${out ? ', drawn' : ''}`} accessibilityState={{ selected: marked }}
+      return <Tap key={n} haptic="none" offscreen accessibilityLabel={`Number ${n}${marked ? ', marked' : ''}${out ? ', drawn' : ''}`} accessibilityState={{ selected: marked, disabled: !editable }}
         onPress={() => toggle(n)} style={{ width: cell, height: cell, padding: 2 }}>
-        {star ? <LinearGradient colors={['#fff6c0', '#ffb01f', '#a8600a']} style={[k.ball, k.star]}><Text style={[k.number, { color: '#3a1c00', fontSize: Math.max(11, cell * .4) }]}>{n}</Text></LinearGradient>
+        {star ? <View style={[k.ball, k.star]}><LinearGradient colors={['#fff6c0', '#ffb01f', '#a8600a']} style={StyleSheet.absoluteFill} /><Text style={[k.number, { color: '#3a1c00', fontSize: Math.max(11, cell * .4) }]}>{n}</Text></View>
           : hit ? <LinearGradient colors={['#5aff9d', '#12a85a']} style={k.ball}><Text style={[k.number, { color: '#04220f', fontSize: Math.max(11, cell * .4) }]}>{n}</Text></LinearGradient>
           : marked ? <LinearGradient colors={['#ffe45c', '#ff9f1a']} style={k.ball}><Text style={[k.number, { color: c.goldInk, fontSize: Math.max(11, cell * .4) }]}>{n}</Text></LinearGradient>
           : <View style={[k.ball, k.plain, out && k.out]}><Text style={[k.number, { fontSize: Math.max(11, cell * .36) }, out && { color: '#ffffff' }]}>{n}</Text></View>}
@@ -173,37 +186,36 @@ export function NativeKeno({ game, token, userId, initialBalance, onClose, onSet
   // Beside the board: the count, the result, quick pick and what the numbers marked pay.
   const side = <LinearGradient colors={['#2b1456', '#130a35']} style={k.panel}>
     <View style={k.stats}>
-      {/* Hexa Keno's panel also holds the spinner, so its three counts share a row. */}
-      <View style={hexBoard ? { flexDirection: 'row', gap: 4 } : { gap: 4 }}>
-        {([[hexBoard ? 'PICKS' : 'MARKED', `${shownPicks.length}/${MAX_PICKS}`, '#ffffff'], [hexBoard ? 'BALLS' : 'DRAWN', `${drawn.length}/${DRAWN}`, '#ffffff'], ['HITS', String(hits), c.win]] as const).map(([label, value, color]) =>
-          <View key={label} style={[k.stat, hexBoard && { flex: 1, flexDirection: 'column', justifyContent: 'center', paddingVertical: 2, paddingHorizontal: 2 }]}>
-            <Text numberOfLines={1} style={[k.statLabel, hexBoard && { fontSize: 10, letterSpacing: .5 }]}>{label}</Text>
-            <Text numberOfLines={1} adjustsFontSizeToFit style={[k.statValue, { color }, hexBoard && { fontSize: 16 }]}>{value}</Text></View>)}
+      {/* The counts share a row, so what the ticket pays keeps its room below. */}
+      <View style={{ flexDirection: 'row', gap: 4 }}>
+        {([['PICKS', `${shownPicks.length}/${MAX_PICKS}`, '#ffffff'], ['BALLS', `${drawn.length}/${DRAWN}`, '#ffffff'], ['HITS', String(hits), c.win], ...(starX ? [['STAR', starHit ? `×${starX}` : String(starball ?? '★'), c.gold]] : [])] as [string, string, string][]).map(([label, value, color]) =>
+          <View key={label} style={[k.stat, { flex: 1, flexDirection: 'column', justifyContent: 'center', paddingVertical: 2, paddingHorizontal: 2 }]}>
+            <Text numberOfLines={1} adjustsFontSizeToFit style={[k.statLabel, { fontSize: 11, letterSpacing: 0 }]}>{label}</Text>
+            <Text numberOfLines={1} adjustsFontSizeToFit style={[k.statValue, { color, fontSize: 16 }]}>{value}</Text></View>)}
       </View>
-      {starX > 0 && <View style={[k.stat, starHit && { borderWidth: 1.5, borderColor: c.gold }]}><Text style={k.statLabel}>STARBALL</Text>
-        <Text style={[k.statValue, { color: c.gold }]}>{starHit ? `×${starX}!` : starball ?? '★'}</Text></View>}
       {faces.length > 0 && <View style={[k.stat, { flexDirection: 'column', alignItems: 'stretch', paddingVertical: 4 }, spinAt !== null && !busy && result && { borderWidth: 1.5, borderColor: c.gold }]} accessibilityLabel="Hex Spinner">
         <Text style={[k.statLabel, { color: '#22e1ff' }]}>HEX SPINNER{spinAt !== null && result ? ` · ×${faces[spinAt]}` : ''}</Text>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 3 }}>{faces.map((value, i) => <Hex key={i} w={24} color={spinAt === i ? '#ffd23f' : value === 5 ? '#7a2a78' : value === 2 ? '#3a2a88' : '#2a3a78'}>
-          <Text style={{ color: spinAt === i ? c.goldInk : '#e8dcff', fontSize: 10, fontWeight: '900' }}>×{value}</Text></Hex>)}</View>
+          <Text style={{ color: spinAt === i ? c.goldInk : '#e8dcff', fontSize: 11, fontWeight: '900' }}>×{value}</Text></Hex>)}</View>
       </View>}
     </View>
-    <View style={k.row}>
+    {/* Out of the way while the balls come out, so the pays have the room. */}
+    {!busy && <View style={k.row}>
       <Tap haptic="select" disabled={!editable} onPress={quickPick} style={[k.small, { flex: 1 }]}><Text style={s.accent} numberOfLines={1}>⚡ Quick</Text></Tap>
       <Tap haptic="select" disabled={!editable || !picks.length} onPress={() => { setPicks([]); setDrawn([]); setResult(null); setWin(null); setSpinAt(null); }} style={[k.small, { flex: 1 }]}><Text style={s.accent}>Clear</Text></Tap>
-    </View>
-    <Text style={k.paysTitle}>{shownPicks.length ? `PAYS FOR ${shownPicks.length} ${shownPicks.length === 1 ? 'PICK' : 'PICKS'}` : `MARK 1 TO ${MAX_PICKS} NUMBERS`}</Text>
-    <ScrollView style={{ flexShrink: 1 }}>{table.map(line => <View key={line.hits} style={[k.payRow, result && !busy && line.hits === hits && k.payRowOn]}>
-      <Text style={s.muted}>{line.hits} {line.hits === 1 ? 'hit' : 'hits'}</Text><Text style={s.accent}>{line.pays}×</Text>
+    </View>}
+    <Text style={k.paysTitle} numberOfLines={1} adjustsFontSizeToFit>{shownPicks.length ? 'HITS PAY' : `MARK 1 TO ${MAX_PICKS} NUMBERS`}</Text>
+    <ScrollView style={{ flexShrink: 1 }} contentContainerStyle={{ flexDirection: 'row', flexWrap: 'wrap', gap: 3 }}>{table.map(line => <View key={line.hits} style={[k.payRow, line === reached && k.payRowOn, drawn.length > 0 && !result && line === nextRow && k.payRowNext]}>
+      <Text style={k.payHits}>{line.hits}</Text><Text style={k.payWorth} numberOfLines={1} adjustsFontSizeToFit>{cash(line.pays * amount)}</Text>
     </View>)}</ScrollView>
   </LinearGradient>;
 
-  const status = busy ? 'DRAWING…' : result ? `${hits} ${hits === 1 ? 'HIT' : 'HITS'} · ${result.payout > 0 ? `WIN ${cash(result.payout)}` : 'NO WIN THIS DRAW'}${starHit ? ` · STARBALL ×${starX}` : ''}${faces.length && spinAt !== null && result.payout > 0 ? ` · HEX ×${faces[spinAt]}` : ''}` : 'MARK YOUR NUMBERS';
+  const status = busy ? (teasing ? 'THE STARBALL COULD PAY ×' + starX : result === null && spinAt !== null ? 'HEX SPINNER…' : lastBall ? `BALL ${drawn.length} OF ${DRAWN} · ${lastBall}${shownPicks.includes(lastBall) ? ' · HIT!' : ''}` : 'GOOD LUCK!') : result ? `${hits} ${hits === 1 ? 'HIT' : 'HITS'} · ${result.payout > 0 ? `WIN ${cash(result.payout)}` : 'NO WIN THIS DRAW'}${starHit ? ` · STARBALL ×${starX}` : ''}${faces.length && spinAt !== null && result.payout > 0 ? ` · HEX ×${faces[spinAt]}` : ''}` : 'MARK YOUR NUMBERS';
   return <GameShell game={game} play={{ ...pace, stake: pending ? pending.stake : Number(stake) || game.minStake }} balance={wallet} onBack={onClose} backDisabled={busy} status={status}
     notice={error ? <Text accessibilityRole="alert" style={s.error}>{error}</Text>
       : pending && !busy ? `Pending: ${pending.gameCode} · ${cash(pending.stake)}. ${pending.gameCode !== game.code ? 'Open that game to recover the ticket.' : 'PLAY resends this exact ticket, not a new bet.'}` : undefined}
     bet={<BetBar inline value={pending ? pending.stake : Number(stake)} onChange={value => setStake(value.toFixed(2))} min={game.minStake} max={game.maxStake} disabled={!editable} />}
-    win={cash(result && !busy ? result.payout : 0)}
+    win={cash(result ? result.payout : (reached?.pays ?? 0) * amount)}
     spin={{ busy, label: busy ? 'PLAY' : pending ? 'RECOVER' : 'PLAY', accessibilityLabel: pending ? 'Recover ticket' : 'PLAY', onPress: play, disabled: busy || !ready || (!!pending && pending.gameCode !== game.code) }}
     overlay={<><WinCelebration win={win} /><BigWin win={win} /></>}
     info={<>
@@ -239,7 +251,7 @@ const k = StyleSheet.create({
   stage: { justifyContent: 'center', alignItems: 'center', paddingHorizontal: 8, borderRightWidth: 1, borderRightColor: '#22e1ff44' },
   board: { flexDirection: 'row', flexWrap: 'wrap', padding: 4, borderRadius: 14, borderWidth: 2, borderColor: '#22e1ff', backgroundColor: '#0e1a3a' },
   ball: { flex: 1, borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
-  star: { borderWidth: 2, borderColor: '#fff3b0', shadowColor: '#ffd23f', shadowOpacity: 1, shadowRadius: 10, shadowOffset: { width: 0, height: 0 }, elevation: 8 },
+  star: { borderWidth: 2, borderColor: '#ffffff', overflow: 'hidden' },
   plain: { backgroundColor: '#1d2a55', borderWidth: 1, borderColor: '#3c5a9a' },
   out: { backgroundColor: '#3c7bff', borderColor: '#9ec0ff' },
   number: { color: '#bfd4ff', fontWeight: '900' },
@@ -254,6 +266,9 @@ const k = StyleSheet.create({
   row: { flexDirection: 'row', gap: 6, alignItems: 'center' },
   small: { minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 12, borderWidth: 1, borderColor: '#b56cff77', backgroundColor: '#2e1660' },
   play: { minHeight: 52, justifyContent: 'center', borderWidth: 2, borderColor: c.gold },
-  payRow: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8 },
+  payRow: { width: '48.5%', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6, paddingHorizontal: 7, paddingVertical: 3, borderRadius: 8, borderWidth: 1, borderColor: 'transparent', backgroundColor: '#00000044' },
+  payHits: { color: '#c9b8ff', fontSize: 12, fontWeight: '800' },
+  payWorth: { flexShrink: 1, color: '#ffe45c', fontSize: 12, fontWeight: '900' },
+  payRowNext: { borderWidth: 1, borderColor: '#ffd23f88' },
   payRowOn: { backgroundColor: '#12a85a55', borderWidth: 1, borderColor: c.win },
 });

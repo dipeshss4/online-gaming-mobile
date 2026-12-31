@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Platform } from 'react-native';
+import { AccessibilityInfo, Animated, Platform } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import type { Game } from './api';
 
@@ -41,7 +41,21 @@ export class Pace {
   /** STOP: every pause still to come, and the one running now, ends at once. */
   hurry() { this.hurrying = true; for (const wake of [...this.wakers]) wake(); }
   get hurried() { return this.hurrying; }
+  /** How long an animation of this length should run at today's pace. */
+  length(ms: number) { return this.reduced ? 1 : this.turbo ? ms * TURBO_FACTOR : ms; }
   report(round: RoundReport) { this.last = round; this.rounds++; }
+}
+
+/**
+ * Plays a long animation at the round's pace: {@code show(ms)} builds it at its length, and STOP cuts to
+ * {@code finish}, a short one to the same end. Both end where the server's result is.
+ */
+export async function playOut(pace: Pace, ms: number, show: (ms: number) => Animated.CompositeAnimation, finish: () => Animated.CompositeAnimation) {
+  const animation = show(pace.length(ms)), done = new Promise<void>(resolve => animation.start(() => resolve()));
+  await pace.wait(ms);
+  if (!pace.hurried || pace.reduced) { await done; return; }
+  animation.stop();
+  await new Promise<void>(resolve => finish().start(() => resolve()));
 }
 
 async function readTurbo() {
