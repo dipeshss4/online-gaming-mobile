@@ -190,13 +190,13 @@ export function NativeKeno({ game, token, userId, initialBalance, onClose, onSet
       <View style={{ flexDirection: 'row', gap: 4 }}>
         {([['PICKS', `${shownPicks.length}/${MAX_PICKS}`, '#ffffff'], ['BALLS', `${drawn.length}/${DRAWN}`, '#ffffff'], ['HITS', String(hits), c.win], ...(starX ? [['STAR', starHit ? `×${starX}` : String(starball ?? '★'), c.gold]] : [])] as [string, string, string][]).map(([label, value, color]) =>
           <View key={label} style={[k.stat, { flex: 1, flexDirection: 'column', justifyContent: 'center', paddingVertical: 2, paddingHorizontal: 2 }]}>
-            <Text numberOfLines={1} adjustsFontSizeToFit style={[k.statLabel, { fontSize: 10, letterSpacing: .5 }]}>{label}</Text>
+            <Text numberOfLines={1} adjustsFontSizeToFit style={[k.statLabel, { fontSize: 11, letterSpacing: 0 }]}>{label}</Text>
             <Text numberOfLines={1} adjustsFontSizeToFit style={[k.statValue, { color, fontSize: 16 }]}>{value}</Text></View>)}
       </View>
       {faces.length > 0 && <View style={[k.stat, { flexDirection: 'column', alignItems: 'stretch', paddingVertical: 4 }, spinAt !== null && !busy && result && { borderWidth: 1.5, borderColor: c.gold }]} accessibilityLabel="Hex Spinner">
         <Text style={[k.statLabel, { color: '#22e1ff' }]}>HEX SPINNER{spinAt !== null && result ? ` · ×${faces[spinAt]}` : ''}</Text>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 3 }}>{faces.map((value, i) => <Hex key={i} w={24} color={spinAt === i ? '#ffd23f' : value === 5 ? '#7a2a78' : value === 2 ? '#3a2a88' : '#2a3a78'}>
-          <Text style={{ color: spinAt === i ? c.goldInk : '#e8dcff', fontSize: 10, fontWeight: '900' }}>×{value}</Text></Hex>)}</View>
+          <Text style={{ color: spinAt === i ? c.goldInk : '#e8dcff', fontSize: 11, fontWeight: '900' }}>×{value}</Text></Hex>)}</View>
       </View>}
     </View>
     {/* Out of the way while the balls come out, so the pays have the room. */}

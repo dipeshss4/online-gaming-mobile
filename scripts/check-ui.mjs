@@ -5,6 +5,9 @@
  *   npm start -- --web --port 8090          # in one terminal
  *   node scripts/check-ui.mjs               # in another (needs playwright: npx playwright install chromium)
  *
+ * The whole run takes over ten minutes. PART=1 to PART=5 each run a fifth of it, and all five can run at once (give each
+ * its own SHOT_DIR or the same one: no two write the same file but the sign-in and first lobby shots).
+ *
  * The API is mocked here, so it needs no backend and no account. PREVIEW_URL and SHOT_DIR override the
  * defaults. It exits non-zero when it finds something, and writes a screenshot of every screen it visits.
  */
@@ -21,6 +24,8 @@ try { defaults = JSON.parse(readFileSync(new URL('../../src/main/resources/site-
 catch { defaults = { brand: { logoGlyph: '7', tagline: 'THE ORIGINAL COLLECTION', creditsLabel: 'DEMO CREDITS', demoBadge: 'DEMO PLAY', legalNotice: '18+ CONCEPT EXPERIENCE · DEMO CREDITS HAVE NO CASH VALUE', footerNote: 'Play for the experience. Demo credits only.' },
   signIn: { formKicker: "MEMBERS' ENTRANCE", loginTitle: 'Welcome back.', loginSubtitle: 'Your next game is waiting.', registerTitle: 'Join the floor.', registerSubtitle: 'Create your demo player account.', registrationClosed: 'New accounts are paused right now.' },
   lobby: { welcomeLabel: 'THE ORIGINAL COLLECTION', heroEnabled: true, featuredGameCode: 'HOT_7S', heroEyebrow: 'IN THE SPOTLIGHT', heroHeadline: 'A classic feeling.', heroAccent: 'A fresh spin.', heroBody: 'Discover {game} and find your rhythm.', heroNote: 'PLAY WITH DEMO CREDITS · NO CASH VALUE', heroArtLabel: 'ONLINE GAME ORIGINAL', quickLinkTitle: 'Your game. Your pace.', quickLinkBody: 'Original games, one demo wallet.', libraryEyebrow: 'FIND YOUR NEXT FAVORITE', defaultBadge: 'ONLINE GAME ORIGINAL' } } }
+const PART = process.env.PART || ''
+const part = n => !PART || PART === String(n)
 const findings = []
 let luxuryRounds = 0, luxuryFree = false, diamondRounds = 0, monsoonRounds = 0
 const now = new Date().toISOString()
@@ -366,15 +371,16 @@ await page.route('**/api/**', async route => {
         payout: Math.round(32 * body.stake * 100) / 100, balance: 174.8, currency: 'USD', outcome: 'JACKPOT', multiplier: 32 })
     }
     if (path === '/api/games/LUXURY_LIFE/play' && luxuryFree) {
-      // Three KEYs (2x the bet) start 10 free spins at 2x; the second lands two DOUBLEs (4x from then on) and the third
-      // pays three coins on the top line at 4x: 2.80x in all.
+      // Three KEYs (2x the bet) start 10 upgrade spins at 2x; the second lands three DOUBLEs, which turn the coins into
+      // silver from then on, and the third pays three silver on the top line at 2x: 5 line bets x2, 2.67x in all.
       luxuryFree = false
       const quiet = ['COIN', 'JET', 'RING', 'GOLD', 'LIMO', 'WATCH', 'SILVER', 'YACHT', 'COIN', 'JET', 'RING', 'GOLD', 'LIMO', 'WATCH', 'SILVER']
-      const gems = ['COIN', 'JET', 'RING', 'GOLD', 'LIMO', 'WATCH', 'DOUBLE', 'YACHT', 'DOUBLE', 'JET', 'CASH', 'GOLD', 'LIMO', 'WATCH', 'SILVER']
-      const paying = ['COIN', 'COIN', 'COIN', 'JET', 'RING', 'WATCH', 'SILVER', 'YACHT', 'COIN', 'JET', 'RING', 'GOLD', 'LIMO', 'WATCH', 'SILVER']
+      const gems = ['COIN', 'JET', 'RING', 'GOLD', 'LIMO', 'WATCH', 'DOUBLE', 'YACHT', 'DOUBLE', 'JET', 'CASH', 'GOLD', 'LIMO', 'DOUBLE', 'SILVER']
+      const upgraded = quiet.map(cell => cell === 'COIN' ? 'SILVER' : cell)
+      const paying = ['SILVER', 'SILVER', 'SILVER', 'JET', 'RING', 'WATCH', 'GOLD', 'YACHT', 'CASH', 'JET', 'RING', 'GOLD', 'LIMO', 'WATCH', 'SILVER']
       const base = ['KEY', 'JET', 'RING', 'GOLD', 'LIMO', 'WATCH', 'SILVER', 'KEY', 'COIN', 'JET', 'RING', 'GOLD', 'LIMO', 'WATCH', 'KEY']
-      return json({ requestId: body.requestId, betId: 'llfree', gameCode: 'LUXURY_LIFE', stake: body.stake, payout: Math.round(2.8 * body.stake * 100) / 100, balance: 170.27, currency: 'USD',
-        outcome: 'BIG_WIN', multiplier: 2.8, symbols: [...base, 'FREE:10', ...Array.from({ length: 10 }, (_, i) => i === 1 ? gems : i === 2 ? paying : quiet).flat()] })
+      return json({ requestId: body.requestId, betId: 'llfree', gameCode: 'LUXURY_LIFE', stake: body.stake, payout: Math.round(8 / 3 * body.stake * 100) / 100, balance: 170.25, currency: 'USD',
+        outcome: 'BIG_WIN', multiplier: 2.67, symbols: [...base, 'FREE:10', ...Array.from({ length: 10 }, (_, i) => i === 0 ? quiet : i === 1 ? gems : i === 2 ? paying : upgraded).flat()] })
     }
     if (path === '/api/games/LUXURY_LIFE/play' && luxuryRounds++ > 0) {
       // After the first round, quiet losses: the autoplay run plays on through them.
@@ -571,11 +577,21 @@ const audit = async label => {
       }
       return false
     }
+    // A tag that grows while it is lit (a paying line's number, a won jackpot) spills over its column without being cut:
+    // measured again with the growing taken away, so anything too wide by itself is still found.
+    const onlyGrown = el => {
+      const grown = [...el.querySelectorAll('*')].filter(child => new DOMMatrixReadOnly(getComputedStyle(child).transform).a > 1.001)
+      const before = grown.map(child => child.style.transform)
+      grown.forEach(child => { child.style.transform = 'none' })
+      const fits = grown.length > 0 && el.scrollWidth <= el.clientWidth + 1
+      grown.forEach((child, i) => { child.style.transform = before[i] })
+      return fits
+    }
     for (const el of document.querySelectorAll('body *')) {
       const box = el.getBoundingClientRect()
       if (box.width > 0 && box.right > innerWidth + 1 && getComputedStyle(el).position !== 'fixed' && !contained(el))
         found.add(`OFFSCREEN ${label(el)} right=${Math.round(box.right)}`)
-      if (el.scrollWidth > el.clientWidth + 1 && el.clientWidth > 0 && getComputedStyle(el).overflowX === 'visible' && !contained(el))
+      if (el.scrollWidth > el.clientWidth + 1 && el.clientWidth > 0 && getComputedStyle(el).overflowX === 'visible' && !contained(el) && !onlyGrown(el))
         found.add(`CLIPPED ${label(el)} ${el.scrollWidth}/${el.clientWidth}`)
     }
     // Text people actually have to read.
@@ -633,6 +649,8 @@ for (const expected of ['rounds · last 24h', 'staked', "TODAY'S BIGGEST WINS".r
 }
 console.log('## floor on the lobby  (totals, biggest wins, recent rounds)')
 
+// Each part starts and ends in the lobby, so any of them can run alone (PART=1 to 5).
+if (part(1)) {
 // A game opens in its own screen; check the one most players will open first.
 const tile = page.getByLabel('Play Hot 7s').first()
 if (await tile.count()) { await tile.click().catch(() => {}); await page.waitForTimeout(2500); await audit('06-slots') }
@@ -756,6 +774,7 @@ await page.screenshot({ path: `${OUT}/07d-daily-wheel-won.png` })
 await page.getByLabel('Play Hot 7s now').click()
 await page.getByLabel('Free spin, 10 left').waitFor({ timeout: 15000 }).catch(() => findings.push('free spins: the game did not offer its free spins'))
 await page.getByText('the stake is on us', { exact: false }).first().waitFor({ timeout: 5000 }).catch(() => findings.push('free spins: no banner'))
+await page.getByTestId('game-loading').waitFor({ state: 'detached', timeout: 15000 }).catch(() => {})
 await audit('07e-free-spins')
 const beforeFree = slotBets.length
 await page.getByLabel('Free spin, 10 left').click()
@@ -946,6 +965,10 @@ await page.getByText('‹ Lobby').click()
 console.log("## kraken's deep  (its own fish table opens from FISHING)")
 await page.getByRole('tab', { name: 'OTHER' }).click()
 
+}
+
+if (!part(1)) { await page.setViewportSize({ width: 844, height: 390 }); await page.waitForTimeout(1500) }
+if (part(2)) {
 // Break the Bank: seven fireballs start the Fire Link, a MAJOR drops in, the respins run out, and the total pays.
 await page.getByRole('tab', { name: 'SLOTS' }).click()
 await page.getByLabel('Play Break the Bank').first().click()
@@ -1076,7 +1099,7 @@ await page.getByRole('button', { name: 'Spin', exact: true }).click()
 await page.getByText(/4 TOWERS · 0\.45/).first().waitFor({ timeout: 25000 }).catch(() => findings.push("Jungle Titan: four TOWERs never paid 0.45"))
 await page.getByText(/4 HELMETS · 1 WAY · 0\.45/).first().waitFor({ timeout: 20000 }).catch(() => findings.push("Jungle Titan: four HELMETs never paid 0.45"))
 await page.getByText('5 FREE SPINS').first().waitFor({ timeout: 30000 }).catch(() => findings.push("Jungle Titan: the RED titan's five free spins never started"))
-await page.getByText(/6 K · 5 WAYS · 1\.50/).first().waitFor({ timeout: 30000 }).catch(() => findings.push("Jungle Titan: the wild reel never paid six kings over five ways"))
+await page.getByText(/6 × K · 5 WAYS · 1\.50/).first().waitFor({ timeout: 30000 }).catch(() => findings.push("Jungle Titan: the wild reel never paid six kings over five ways"))
 await audit('57-jungle-titan-free')
 await page.getByText('WIN 6.12').waitFor({ timeout: 90000 }).catch(() => findings.push("Jungle Titan: the round never showed the server's 6.12"))
 if (titanSelection !== 'RED') findings.push(`Jungle Titan: the play sent titan ${titanSelection}, not RED`)
@@ -1106,6 +1129,9 @@ await audit('56-citrus-coast-done')
 console.log('## citrus coast  (30 lines, lemons x4 through a bell, LUCKY bonus three pulls 3.80, ten free games at double, 4.64)')
 await page.getByLabel('Back to lobby').first().click()
 
+}
+
+if (part(3)) {
 // Jade Fortune: pick the GOLD dragon, COINs on three reels, envelopes x4 two ways, ten free games with four KOI at x15.
 await page.getByRole('tab', { name: 'SLOTS' }).click()
 await page.getByLabel("Play Jade Fortune").first().click()
@@ -1115,10 +1141,10 @@ await page.getByRole('radio', { name: /GOLD dragon/ }).click().catch(() => findi
 await audit('55-jade-fortune')
 await page.getByRole('button', { name: 'Spin', exact: true }).click()
 await page.getByText(/3 COIN REELS/).first().waitFor({ timeout: 20000 }).catch(() => findings.push("Jade Fortune: three COIN reels never paid"))
-await page.getByText(/ENVELOPE ×4 · 2 WAYS/).first().waitFor({ timeout: 20000 }).catch(() => findings.push("Jade Fortune: envelopes x4 never paid two ways"))
+await page.getByText(/4 ENVELOPES · 2 WAYS/).first().waitFor({ timeout: 20000 }).catch(() => findings.push("Jade Fortune: envelopes x4 never paid two ways"))
 await page.screenshot({ path: `${OUT}/55-jade-fortune-ways.png` })
 await page.getByText('10 FREE GAMES').first().waitFor({ timeout: 30000 }).catch(() => findings.push("Jade Fortune: the free games never started"))
-await page.getByText(/KOI ×4 · 1 WAY · 18\.00 \(WILD ×15\)/).first().waitFor({ timeout: 30000 }).catch(() => findings.push("Jade Fortune: four KOI never paid x15 through the WILD"))
+await page.getByText(/4 KOI · 1 WAY · 18\.00 \(WILD ×15\)/).first().waitFor({ timeout: 30000 }).catch(() => findings.push("Jade Fortune: four KOI never paid x15 through the WILD"))
 await audit('55-jade-fortune-free')
 await page.getByText('WIN 28.02').waitFor({ timeout: 90000 }).catch(() => findings.push("Jade Fortune: the round never showed the server's 28.02"))
 if (jadeSelection !== 'GOLD') findings.push(`Jade Fortune: the play sent dragon ${jadeSelection}, not GOLD`)
@@ -1177,7 +1203,7 @@ await audit('51-blazing')
 await page.getByRole('button', { name: 'Spin', exact: true }).click()
 await page.getByText('OF A').first().waitFor({ timeout: 20000 }).catch(() => findings.push("Blazing Hit: 5 OF A KIND never slammed in"))
 await page.screenshot({ path: `${OUT}/51-blazing-5.png` })
-await page.getByText(/10 FREE SPIN/).first().waitFor({ timeout: 30000 }).catch(() => findings.push("Blazing Hit: the free games never started"))
+await page.getByText(/10 FREE GAMES/).first().waitFor({ timeout: 30000 }).catch(() => findings.push("Blazing Hit: the free games never started"))
 await page.waitForTimeout(4000)
 await audit('51-blazing-free')
 await page.getByText('WIN 3.75').waitFor({ timeout: 90000 }).catch(() => findings.push("Blazing Hit: the round never showed the server's 3.75"))
@@ -1208,7 +1234,7 @@ await page.getByTestId('game-loading').waitFor({ state: 'detached', timeout: 150
 await page.getByLabel('Spin').first().waitFor({ timeout: 15000 }).catch(() => findings.push("Dynamite Vault: the game did not open"))
 await audit('49-vault')
 await page.getByRole('button', { name: 'Spin', exact: true }).click()
-await page.getByText(/^3× GOLD · 1 WAY · /).first().waitFor({ timeout: 20000 }).catch(() => findings.push("Dynamite Vault: the GOLD way win never showed"))
+await page.getByText(/^3 GOLD BARS · 1 WAY · /).first().waitFor({ timeout: 20000 }).catch(() => findings.push("Dynamite Vault: the GOLD way win never showed"))
 await page.screenshot({ path: `${OUT}/49-vault-ways.png` })
 await page.getByText(/THE VAULT IS OPEN/).first().waitFor({ timeout: 20000 }).catch(() => findings.push("Dynamite Vault: the vault never opened"))
 await page.waitForTimeout(7000)
@@ -1222,6 +1248,9 @@ await audit('49-vault-done')
 console.log('## dynamite vault  (ways, three dynamite, the vault: safes, a MAJOR jackpot, 43.39)')
 await page.getByLabel('Back to lobby').first().click()
 
+}
+
+if (part(4)) {
 await page.getByRole('tab', { name: 'SLOTS' }).click()
 await page.getByLabel("Play Carnival Wheel 7s").first().click()
 await page.getByTestId('game-loading').waitFor({ state: 'detached', timeout: 15000 }).catch(() => {})
@@ -1356,27 +1385,30 @@ if (luxuryRounds !== settled) findings.push('controls: autoplay kept betting aft
 console.log(`## round controls  (turbo on, STOP rushed a round, autoplay played ${settled - beforeAuto} rounds and stopped)`)
 await page.getByLabel('Turbo on').click().catch(() => {})
 
-// Free spins: three KEYs glow, 10 FREE SPINS AT 2X, two DOUBLEs drop into the tray (×4), the third spin's line shows ×4,
+// Free spins: three KEYs glow, 10 UPGRADE SPINS, three DOUBLEs turn the coins to silver, the third spin's line shows ×2,
 // and the server's total lands.
 luxuryFree = true
 await page.getByRole('button', { name: 'Spin', exact: true }).click()
 // KEYs on reels 1 and 3: reels 4 and 5 hang on, glowing, before they land.
 await page.waitForTimeout(1500)
 await page.screenshot({ path: `${OUT}/37-anticipation.png` })
-await page.getByText('10 FREE SPINS AT 2X', { exact: true }).waitFor({ timeout: 15000 }).catch(() => findings.push('free spins: no 10 FREE SPINS AT 2X banner'))
+await page.getByText('10 UPGRADE SPINS', { exact: true }).waitFor({ timeout: 15000 }).catch(() => findings.push('free spins: no 10 UPGRADE SPINS banner'))
 await page.screenshot({ path: `${OUT}/37-free-spins-banner.png` })
-await page.getByText('+2 DIAMONDS · WINS ×4').first().waitFor({ timeout: 30000 }).catch(() => findings.push('free spins: two DOUBLEs did not raise the multiplier to ×4'))
-await page.getByLabel('2 diamonds collected, wins times 4').waitFor({ timeout: 5000 }).catch(() => findings.push('free spins: the tray did not hold the two diamonds'))
+await page.getByText('COINS BECOME SILVER').first().waitFor({ timeout: 30000 }).catch(() => findings.push('free spins: three DOUBLEs did not upgrade the coins to silver'))
+await page.getByLabel('0 of 3 diamonds to the next upgrade, 1 upgrade made').waitFor({ timeout: 5000 }).catch(() => findings.push('free spins: the tray did not show the upgrade'))
 await page.screenshot({ path: `${OUT}/37b-diamond-tray.png` })
-await page.getByText(/^FREE SPIN 3 \/ 10/).first().waitFor({ timeout: 30000 }).catch(() => findings.push('free spins: the counter never reached 3 / 10'))
-await page.getByText(/\(×4\)$/).first().waitFor({ timeout: 15000 }).catch(() => findings.push('free spins: the paying line was not marked ×4'))
+await page.getByText(/^UPGRADE SPIN 3 \/ 10/).first().waitFor({ timeout: 30000 }).catch(() => findings.push('free spins: the counter never reached 3 / 10'))
+await page.getByText(/\(×2\)$/).first().waitFor({ timeout: 15000 }).catch(() => findings.push('free spins: the paying line was not marked ×2'))
 await page.screenshot({ path: `${OUT}/37a-free-spin-line.png` })
-await page.getByText('WIN 0.42').waitFor({ timeout: 60000 }).catch(() => findings.push("free spins: the round never showed the server's 0.42"))
+await page.getByText('WIN 0.40').waitFor({ timeout: 60000 }).catch(() => findings.push("free spins: the round never showed the server's 0.40"))
 await page.getByRole('button', { name: /Tap to collect/ }).click({ timeout: 8000 }).catch(() => {})
 await audit('38-free-spins-done')
-console.log('## luxury life free spins  (three KEYs, 10 free spins at 2x, two diamonds to ×4, a ×4 line, 0.42)')
+console.log('## luxury life free spins  (three KEYs, 10 upgrade spins at 2x, three diamonds turn coins to silver, a ×2 line, 0.40)')
 await page.getByLabel('Back to lobby').first().click()
 
+}
+
+if (part(5)) {
 // Money Monsoon: three coins on reels one to four and the VAULT on reel five; it takes each coin and the round pays 4.80.
 await page.getByRole('tab', { name: 'SLOTS' }).click()
 await page.getByLabel('Play Money Monsoon').first().click()
@@ -1596,11 +1628,14 @@ await loggedOut
 await page.getByText('Welcome back.').waitFor({ timeout: 10000 })
 console.log('## log out  (asks first, POST /api/auth/logout, back to sign-in)')
 
+}
+
 await browser.close()
 
 if (findings.length) {
   console.error('\nFAIL\n' + findings.map(line => '  ' + line).join('\n'))
   process.exitCode = 1
 } else {
-  console.log(`\nPASS: sign-in, lobby, support chat, slots, wallet, withdraw, history, landscape (lobby, wallet, game), the Dragon Tide fish table, the video slot with free spins, the lobby's categories, keno, Devil Heart's locking respin and jackpot, welcome offer, new message, inbox, sound switch and log out fit a phone. Screenshots in ${OUT}/.`)
+  if (PART) console.log(`\nPASS: part ${PART} of 5`)
+  else console.log(`\nPASS: sign-in, lobby, support chat, slots, wallet, withdraw, history, landscape (lobby, wallet, game), the Dragon Tide fish table, the video slot with free spins, the lobby's categories, keno, Devil Heart's locking respin and jackpot, welcome offer, new message, inbox, sound switch and log out fit a phone. Screenshots in ${OUT}/.`)
 }

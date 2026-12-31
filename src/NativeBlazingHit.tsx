@@ -199,7 +199,7 @@ export function NativeBlazingHit({ game, token, userId, initialBalance, onClose,
       const numbers = (side: number) => <View style={{ height: cell * ROWS, justifyContent: 'space-around' }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         {lines.map((_, index) => index).filter(index => index % 2 === side).map(index => { const on = drawn.some(w => w.index === index), color = lineColour(index);
           return <View key={index} style={[b.number, { height: tag, borderColor: color }, on && { backgroundColor: color, transform: [{ scale: 1.3 }] }]}>
-            <Text style={[b.numberText, { fontSize: tag * .62, lineHeight: tag - 2, color: on ? '#100418' : color }]}>{index + 1}</Text></View>; })}
+            <Text style={[b.numberText, { fontSize: Math.max(11, tag * .62), lineHeight: tag - 2, color: on ? '#100418' : color }]}>{index + 1}</Text></View>; })}
       </View>;
       return <View style={b.stage}>{numbers(0)}<MarqueeFrame colors={free ? ['#ffe0a0', '#ff6a1a', '#5a1402'] : ['#e8e8f0', '#8a5a3a', '#2a1406']} bulb="#ffd8a0" excited={wins.length > 0 || !!free} reduced={reduced}>
         <LinearGradient colors={['#5a5a62', '#2a2a30']} style={b.cabinet}>

@@ -314,7 +314,7 @@ const q = StyleSheet.create({
   message: { marginTop: 6, color: '#ffe9a0', fontSize: 14, fontWeight: '900', textAlign: 'center', lineHeight: 18 },
   free: { marginTop: 4, alignItems: 'center', paddingVertical: 2, paddingHorizontal: 8, borderRadius: 12, borderWidth: 2, borderColor: '#ffd84a', backgroundColor: '#000000aa' },
   freeRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  freeLabel: { color: '#ffd84a', fontSize: 10, fontWeight: '900', letterSpacing: 2 },
+  freeLabel: { color: '#ffd84a', fontSize: 11, fontWeight: '900', letterSpacing: 1.5 },
   freeCount: { color: '#fff', fontSize: 18, fontWeight: '900' },
   freeWon: { color: '#7aff8a', fontSize: 16, fontWeight: '900' },
   lid: { borderTopLeftRadius: 60, borderTopRightRadius: 60, borderBottomLeftRadius: 8, borderBottomRightRadius: 8, borderWidth: 2, borderColor: '#ffb84a', alignItems: 'center' },

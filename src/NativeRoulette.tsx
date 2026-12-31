@@ -106,6 +106,8 @@ export function NativeRoulette({game,token,userId,initialBalance,onClose,onSettl
   const number=result?Number(result.symbols[0]):null;
   // On an upright phone the chips take the console's first row, so the table keeps the height.
   const window=useWindowDimensions(), upright=window.height>window.width&&window.width<600;
+  // The chips share that row with UNDO, CLEAR and ×2 (about 141 with the gaps), so they shrink to what is left.
+  const chipSize=upright?Math.max(32,Math.min(42,Math.floor((window.width-31-141)/chips.length)-3)):42;
   const status=busy?'NO MORE BETS · WHEEL SPINNING':result?`${number} ${number===0?'GREEN':red.has(number!)?'RED':'BLACK'} · ${result.payout>result.stake?`WIN ${result.payout.toFixed(2)}`:result.payout>0?`${result.payout.toFixed(2)} BACK OF ${result.stake.toFixed(2)}`:'NO WIN'}`:total?`TICKET ${(total/100).toFixed(2)} · ${Object.keys(ticket).length} ${Object.keys(ticket).length===1?'BET':'BETS'}`:'TAP THE TABLE TO PLACE CHIPS';
   return <GameShell game={game} balance={wallet} onBack={onClose} backDisabled={busy} status={status}
     notice={error?<Text accessibilityRole="alert" style={s.error}>{error}</Text>:pending&&!busy?`Pending ticket: ${pending.gameCode} · ${pending.stake.toFixed(2)}.${pending.gameCode!==game.code?' Open that game to recover it.':' SPIN resends this exact ticket.'}`:undefined}
@@ -114,12 +116,12 @@ export function NativeRoulette({game,token,userId,initialBalance,onClose,onSettl
     play={{...play,stake:pending?.stake??total/100,rules:{...play.rules,autoplay:{...play.rules.autoplay,enabled:false}}}}
     win={(result?.payout??0).toFixed(2)}
     spin={{busy,label:pending?'RECOVER':'SPIN',accessibilityLabel:pending?'Recover ticket':'Spin',onPress:spin,disabled:busy||!ready||(!pending&&!total)||(!!pending&&pending.gameCode!==game.code)}}
-    bet={<View style={r.bets}>
-      <View style={r.chips} accessibilityLabel="Chip value">{chips.map((n,i)=><Tap key={n} accessibilityRole="button" accessibilityLabel={`Chip ${n}`} accessibilityState={{selected:chip===Math.round(n*100)}} disabled={busy||!!pending} onPress={()=>{sound.play('tap');setChip(Math.round(n*100));}}
-        style={[r.chip,{backgroundColor:CHIP_COLORS[i%CHIP_COLORS.length]},chip===Math.round(n*100)&&r.chipSelected]}><Text style={r.chipText}>{n}</Text></Tap>)}</View>
+    bet={<View style={[r.bets,upright&&{gap:4}]}>
+      <View style={[r.chips,upright&&{gap:3}]} accessibilityLabel="Chip value">{chips.map((n,i)=><Tap key={n} accessibilityRole="button" accessibilityLabel={`Chip ${n}`} accessibilityState={{selected:chip===Math.round(n*100)}} disabled={busy||!!pending} onPress={()=>{sound.play('tap');setChip(Math.round(n*100));}}
+        style={[r.chip,{width:chipSize,height:chipSize,borderRadius:chipSize/2,backgroundColor:CHIP_COLORS[i%CHIP_COLORS.length]},chip===Math.round(n*100)&&r.chipSelected]}><Text style={[r.chipText,chipSize<38&&{fontSize:12}]} numberOfLines={1}>{n}</Text></Tap>)}</View>
       {!placed.length&&last.length>0?<Tap haptic="select" accessibilityLabel="Bet the same again" disabled={busy||!!pending} onPress={()=>put(last)} style={[r.clear,r.rebet,(busy||!!pending)&&{opacity:.45}]}><Text style={r.clearText}>REBET {(sum(last)/100).toFixed(2)}</Text></Tap>
         :([['UNDO','Take back the last chip',()=>put(now.current.slice(0,-1))],['CLEAR','Clear ticket',()=>put([])],['×2','Double every chip',()=>put([...now.current,...now.current])]] as const).map(([text,hint,act])=>
-          <Tap key={text} haptic="select" accessibilityLabel={hint} disabled={busy||!!pending||!total} onPress={act} style={[r.clear,(busy||!!pending||!total)&&{opacity:.45}]}><Text style={r.clearText}>{text}</Text></Tap>)}
+          <Tap key={text} haptic="select" accessibilityLabel={hint} disabled={busy||!!pending||!total} onPress={act} style={[r.clear,upright&&{paddingHorizontal:3},(busy||!!pending||!total)&&{opacity:.45}]}><Text style={r.clearText}>{text}</Text></Tap>)}
       {!upright&&<View style={r.total}><Text style={r.totalLabel}>BET</Text><Text style={r.totalValue}>{(pending?.stake??sum(onTable)/100).toFixed(2)}</Text></View>}
     </View>}>
     {stage=>{

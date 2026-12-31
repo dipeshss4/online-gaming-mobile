@@ -73,7 +73,8 @@ function Spot({ revealed, width, height, lit, children }: { revealed: boolean; w
     <View style={n.under}>{children}</View>
     <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: coat }]}>
       <LinearGradient colors={['#e2e6ee', '#9aa1b2', '#f2f4f8', '#8a91a3']} locations={[0, .45, .55, 1]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
-      <Text numberOfLines={1} style={[n.coatText, { fontSize: Math.min(height * .14, width * .15) }]}>SCRATCH</Text>
+      {/* A narrow card has no room for the whole word at a size that can be read. */}
+      <Text numberOfLines={1} style={[n.coatText, { fontSize: Math.max(11, Math.min(height * .14, width * .15)) }]}>{width < 72 ? 'RUB' : 'SCRATCH'}</Text>
     </Animated.View>
   </View>;
 }
@@ -216,7 +217,7 @@ export function NativeScratch({ game, token, userId, initialBalance, onClose, on
         <View style={{ gap: 6, alignItems: 'center' }}><Text style={n.callsLabel}>CALLED CARDS</Text>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', width: callW * 5 + 24, gap: 6 }}>{Array.from({ length: 10 }, (_, i) => <View key={i} ref={setRef(i)} collapsable={false}>
             <Spot revealed={!ticket || revealed.has(i)} width={callW} height={callW * 1.3}>{ticket ? <LoteriaCard card={calls[i]} width={callW} height={callW * 1.3} called /> : <Text style={n.back}>¡L!</Text>}</Spot></View>)}</View>
-          <View style={{ flexDirection: 'row', gap: 5 }}>{PATTERNS.map(([name, pays]) => { const on = pattern?.name === name; return <View key={name} style={[n.pay, on && n.payOn]}>
+          <View style={{ flexDirection: 'row', gap: 4 }}>{PATTERNS.map(([name, pays]) => { const on = pattern?.name === name; return <View key={name} style={[n.pay, on && n.payOn]}>
             <Text style={[n.payName, on && { color: '#3b1600' }]} numberOfLines={1}>{name}</Text><Text style={[n.payValue, on && { color: '#3b1600' }]} numberOfLines={1}>{cash(pays * (ticket?.stake ?? stake))}</Text></View>; })}</View></View>
       </LinearGradient>;
     }}
@@ -236,7 +237,7 @@ const n = StyleSheet.create({
   under: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
   coatText: { position: 'absolute', alignSelf: 'center', top: '42%', color: '#6a7184', fontWeight: '900' },
   lit: { borderColor: c.gold, borderWidth: 3, borderRadius: 10, shadowColor: c.gold, shadowOpacity: 1, shadowRadius: 10, shadowOffset: { width: 0, height: 0 }, elevation: 6 },
-  litCard: { position: 'absolute', top: -2, left: -2, right: -2, bottom: -2, borderWidth: 4, borderColor: '#ffb800', borderRadius: 6 },
+  litCard: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderWidth: 4, borderColor: '#ffb800', borderRadius: 4 },
   prize: { color: '#b0105a', fontWeight: '900' },
   boxLabel: { color: c.gold, fontWeight: '900', letterSpacing: 2, fontSize: 11 },
   boxNote: { color: '#fff', fontWeight: '800', fontSize: 11 },
@@ -248,7 +249,7 @@ const n = StyleSheet.create({
   bean: { position: 'absolute', alignSelf: 'center', backgroundColor: '#a0400a', borderWidth: 2, borderColor: '#ffb08a', opacity: .92 },
   back: { color: '#c0187a', fontWeight: '900', fontStyle: 'italic', fontSize: 20, alignSelf: 'center', marginTop: '30%' },
   callsLabel: { color: '#ffe45c', fontWeight: '900', letterSpacing: 2, fontSize: 12 },
-  pay: { minWidth: 58, paddingHorizontal: 5, paddingVertical: 3, borderRadius: 9, borderWidth: 1.5, borderColor: '#ffd23f55', backgroundColor: '#04301a', alignItems: 'center' },
+  pay: { minWidth: 56, paddingHorizontal: 4, paddingVertical: 3, borderRadius: 9, borderWidth: 1.5, borderColor: '#ffd23f55', backgroundColor: '#04301a', alignItems: 'center' },
   payOn: { backgroundColor: '#ffd23f', borderColor: '#ffffff' },
-  payName: { color: '#d8ffe4', fontSize: 10, fontWeight: '800' }, payValue: { color: '#ffe45c', fontSize: 13, fontWeight: '900' },
+  payName: { color: '#d8ffe4', fontSize: 11, fontWeight: '800' }, payValue: { color: '#ffe45c', fontSize: 13, fontWeight: '900' },
 });
