@@ -37,9 +37,22 @@ const engine = {
   rules: ['Three reels and one center payline.', 'Payouts are total returns, including the stake.'],
   paytable: [{ label: 'Three 7s', multiplier: 50 }, { label: 'Any other three matching', multiplier: 5 }, { label: 'First two reels matching', multiplier: 1.5 }]
 }
+let jadeSelection = null
 const games = [
   { code: 'HOT_7S', name: 'Hot 7s', description: 'Turn up the heat on a classic three-reel cabinet.', minStake: 0.1, maxStake: 50, engineType: 'SLOT', featuredSymbol: '7', engine, presentation: { eyebrow: 'House original', tagline: 'Turn up the heat', badge: 'POPULAR', tileSubtitle: 'Slots · From 0.10 credits', collection: 'Originals' } },
-  { code: 'FRUIT_RUSH', name: 'Fruit Rush', description: 'A fresh spin on play with juicy multipliers.', minStake: 0.1, maxStake: 25, engineType: 'SLOT', featuredSymbol: 'CHERRY', engine, presentation: { eyebrow: 'House original', tagline: 'A fresh spin', badge: 'NEW', tileSubtitle: 'Slots · From 0.10 credits', collection: 'Originals' } },
+  { code: 'FRUIT_RUSH', name: 'Fruit Rush', description: 'One line.', minStake: 0.1, maxStake: 50, engineType: 'CLASSIC_3X3', featuredSymbol: 'SEVEN',
+    engine: { layout: 'CLASSIC_3X3', symbols: ['STAR', 'BAR', 'SEVEN', 'DRAGON', 'MELON', 'GRAPE', 'PINEAPPLE', 'PLUM', 'ORANGE', 'LEMON', 'CHERRY', 'SCATTER'], payline: [], rules: ['One line.'], lines: [[3, 4, 5]],
+      art: { freeSpins: '10,10,10', freeMultiplier: '3', freeNote: '3 or more anywhere: 10 medal games, every win x3' },
+      paytable: [{ label: 'Three lucky stars', pattern: ['STAR', 'STAR', 'STAR'], multiplier: 250 }, { label: 'Three BARs', pattern: ['BAR', 'BAR', 'BAR'], multiplier: 100 }, { label: 'Three 7s', pattern: ['SEVEN', 'SEVEN', 'SEVEN'], multiplier: 75 }, { label: 'Three dragon fruit', pattern: ['DRAGON', 'DRAGON', 'DRAGON'], multiplier: 50 }, { label: 'Three watermelons', pattern: ['MELON', 'MELON', 'MELON'], multiplier: 15 }, { label: 'Three grapes', pattern: ['GRAPE', 'GRAPE', 'GRAPE'], multiplier: 10 }, { label: 'Three pineapples', pattern: ['PINEAPPLE', 'PINEAPPLE', 'PINEAPPLE'], multiplier: 5 }, { label: 'Three plums', pattern: ['PLUM', 'PLUM', 'PLUM'], multiplier: 4 }, { label: 'Three oranges', pattern: ['ORANGE', 'ORANGE', 'ORANGE'], multiplier: 3 }, { label: 'Three lemons', pattern: ['LEMON', 'LEMON', 'LEMON'], multiplier: 2 }, { label: 'Three cherries', pattern: ['CHERRY', 'CHERRY', 'CHERRY'], multiplier: 1 }] },
+    presentation: { eyebrow: 'House original', tagline: 'A fresh spin', badge: 'NEW', tileSubtitle: '10 MEDAL GAMES · WINS X3', collection: 'Originals' } },
+  { code: 'JADE_FORTUNE', name: 'Jade Fortune', description: '243 ways.', minStake: 0.3, maxStake: 30, engineType: 'WAYS_5X3', featuredSymbol: 'KOI',
+    engine: { layout: 'WAYS_5X3', symbols: ['CRANE', 'LION', 'KOI', 'TURTLE', 'ENVELOPE', 'A', 'K', 'Q', 'J', '10', '9', 'WILD', 'COIN'], payline: [], rules: ['Five reels of three rows pay 243 ways.'], lines: [],
+      art: { WHITE: '25:2/3/5', RED: '20:3/5/8', BLACK: '15:5/8/10', BLUE: '13:8/10/15', GOLD: '10:10/15/30' }, paytable: [] },
+    presentation: { eyebrow: 'House original', tagline: 'Choose your dragon', badge: 'NEW · 243 WAYS', tileSubtitle: 'PICK YOUR DRAGON', collection: 'Originals' } },
+  { code: 'CITRUS_COAST', name: 'Citrus Coast', description: '30 lines.', minStake: 0.3, maxStake: 30, engineType: 'LINES_30', featuredSymbol: 'CHERRY',
+    engine: { layout: 'LINES_30', symbols: ['BAR', 'CHERRY', 'LEMON', 'PLUM', 'MELON', 'GRAPE', 'ORANGE', 'WILD', 'SEVENS', 'LUCKY'], payline: [], rules: ['Five reels of three rows and 30 lines.'], lines: [],
+      art: { PRIZE_LUCKY: '2000', freeGames: '10', freeFactor: '2' }, paytable: [] },
+    presentation: { eyebrow: 'House original', tagline: 'Thirty lines of fruit', badge: 'NEW', tileSubtitle: '30 LINES · 777 FREE GAMES', collection: 'Originals' } },
   { code: 'ROULETTE', name: 'Roulette', description: 'European single-zero table with multi-bet tickets.', minStake: 0.1, maxStake: 100, engineType: 'ROULETTE', engine: { ...engine, layout: 'ROULETTE' }, presentation: { tileSubtitle: 'Table · From 0.10 credits' } },
   { code: 'DRAGON_TIDE', name: 'Dragon Tide', description: 'Fish-table shooter.', minStake: 0.1, maxStake: 10, engineType: 'FISH', featuredSymbol: 'DRAGON',
     engine: { layout: 'FISH', symbols: ['SHRIMP', 'SHARK', 'DRAGON'], payline: [0, 1], rules: ['Each bullet costs the bet when it hits a creature.'],
@@ -82,6 +95,25 @@ const games = [
   { code: 'STARS_STRIPES_7S', name: "Stars & Stripes 7s", description: 'Classic reels.', minStake: 0.1, maxStake: 50, engineType: 'CLASSIC_3X3', featuredSymbol: '7',
     engine: { layout: 'CLASSIC_3X3', symbols: ['RED7', 'WHITE7', 'BLUE7', 'BAR3', 'BAR2', 'BAR1', 'BLANK'], payline: [], rules: ['Classic reels.'], lines: [[3, 4, 5]], paytable: [{ label: 'Red, white and blue 7s in order', pattern: ['RED7', 'WHITE7', 'BLUE7'], multiplier: 250 }, { label: 'Any three bars', pattern: ['BAR1|BAR2|BAR3', 'BAR1|BAR2|BAR3', 'BAR1|BAR2|BAR3'], multiplier: 5 }] },
     presentation: { badge: 'NEW · CLASSIC' } },
+  { code: 'WILD_BUFFALO', name: "Wild Buffalo", description: 'One line.', minStake: 0.1, maxStake: 50, engineType: 'CLASSIC_3X3', featuredSymbol: 'BUFFALO',
+    engine: { layout: 'CLASSIC_3X3', symbols: ['BAGS', 'BAR3', 'BAR2', 'BAR1', 'BUFFALO', 'A', 'K', 'Q', 'J', 'TEN', 'SCATTER'], payline: [], rules: ['One line.'], lines: [[3, 4, 5]],
+      art: { freeSpins: '10,10,10', freeMultiplier: '1', freeNote: '3 or more anywhere: 10 free games with the BULL' },
+      paytable: [{ label: 'Three BULLs', pattern: ['WILD2', 'WILD2', 'WILD2'], multiplier: 250 }, { label: 'Three money bags', pattern: ['BAGS', 'BAGS', 'BAGS'], multiplier: 250 },
+        { label: 'Three triple BARs', pattern: ['BAR3', 'BAR3', 'BAR3'], multiplier: 100 }, { label: 'Three double BARs', pattern: ['BAR2', 'BAR2', 'BAR2'], multiplier: 75 },
+        { label: 'Three single BARs', pattern: ['BAR1', 'BAR1', 'BAR1'], multiplier: 50 }, { label: 'Any three BARs', pattern: ['BAR1|BAR2|BAR3', 'BAR1|BAR2|BAR3', 'BAR1|BAR2|BAR3'], multiplier: 15 },
+        { label: 'Three buffalo', pattern: ['BUFFALO', 'BUFFALO', 'BUFFALO'], multiplier: 10 }, { label: 'Three aces', pattern: ['A', 'A', 'A'], multiplier: 5 },
+        { label: 'Three kings', pattern: ['K', 'K', 'K'], multiplier: 4 }, { label: 'Three queens', pattern: ['Q', 'Q', 'Q'], multiplier: 3 },
+        { label: 'Three jacks', pattern: ['J', 'J', 'J'], multiplier: 2 }, { label: 'Three 10s', pattern: ['TEN', 'TEN', 'TEN'], multiplier: 1 }] },
+    presentation: { badge: 'BULL WILD' } },
+  { code: 'QUICK_HIT', name: "Quick Hit", description: 'Rising curtains.', minStake: 0.2, maxStake: 20, engineType: 'RISE_5X6', featuredSymbol: 'QUICK',
+    engine: { layout: 'RISE_5X6', symbols: ['INGOT', 'DRUM', 'CRACKER', 'PEACH', 'COIN', 'A', 'K', 'Q', 'J', '10', '9', 'QUICK', 'WILD', 'BONUS'], payline: [], rules: ['Curtains rise.'],
+      lines: [], art: { quickPays: '1,3,10,40,100,500,1000', spins: '7,10,12,15,20' }, paytable: [] },
+    presentation: { badge: '7,776 WAYS' } },
+  { code: 'BLAZING_HIT', name: "Blazing Hit", description: 'Hits.', minStake: 0.25, maxStake: 25, engineType: 'HIT_5X3', featuredSymbol: '7',
+    engine: { layout: 'HIT_5X3', symbols: ['G7', 'R7', 'BAR3', 'BAR2', 'BAR1', 'APPLE', 'CHERRY', 'LEMON', 'WILD', 'HIT', 'FREE'], payline: [], rules: ['Hits.'],
+      lines: Array.from({ length: 25 }, (_, i) => [[1, 1, 1, 1, 1], [0, 0, 0, 0, 0], [2, 2, 2, 2, 2], [0, 1, 2, 1, 0], [2, 1, 0, 1, 2]][i % 5].map((row, reel) => row * 5 + reel)),
+      art: { hitPays: '1,3,10,30,80,150,500', freeGames: '10' }, paytable: [] },
+    presentation: { badge: 'HIT 500X' } },
   { code: 'SIMPLE_DOLLAR', name: "Simple Dollar", description: 'Numbers.', minStake: 0.1, maxStake: 20, engineType: 'NUMBER_3', featuredSymbol: '7',
     engine: { layout: 'NUMBER_3', symbols: ['1', '2', '5', '10', '0', '00', 'BLANK'], payline: [], rules: ['What you see is what you get.'], lines: [], art: { multipliers: '1,2,5,10' }, paytable: [] },
     presentation: { badge: 'NUMBER REELS' } },
@@ -305,6 +337,57 @@ await page.route('**/api/**', async route => {
       const screen = ['COIN', 'COIN', 'COIN', 'JET', 'RING', 'YACHT', 'DOUBLE', 'YACHT', 'YACHT', 'YACHT', 'SILVER', 'GOLD', 'WATCH', 'LIMO', 'GOLD']
       return json({ requestId: body.requestId, betId: 'll1', gameCode: 'LUXURY_LIFE', symbols: screen, stake: body.stake,
         payout: 10.12, balance: 177.07, currency: 'USD', outcome: 'JACKPOT', multiplier: 67.47 })
+    }
+    if (path === '/api/games/CITRUS_COAST/play') {
+      // Lemons x4 through a bell on the middle line, LUCKY on reels 2-4 (bonus: BAR, 800 line bets), 777 on reels 2-4
+      // (ten free games); the first free game three melons on the middle line at double.
+      const base = ['ORANGE', 'LUCKY', 'SEVENS', 'LUCKY', 'GRAPE', 'LEMON', 'WILD', 'LEMON', 'LEMON', 'PLUM', 'CHERRY', 'SEVENS', 'LUCKY', 'SEVENS', 'BAR']
+      const melons = ['ORANGE', 'GRAPE', 'PLUM', 'CHERRY', 'BAR', 'MELON', 'MELON', 'MELON', 'GRAPE', 'ORANGE', 'CHERRY', 'PLUM', 'ORANGE', 'GRAPE', 'LEMON']
+      const plain = ['ORANGE', 'GRAPE', 'PLUM', 'CHERRY', 'BAR', 'CHERRY', 'BAR', 'GRAPE', 'PLUM', 'ORANGE', 'LEMON', 'PLUM', 'ORANGE', 'GRAPE', 'MELON']
+      const symbols = [...base, 'BONUS:5,9,15', 'FREE:10', ...melons, '+0', ...Array.from({ length: 9 }, () => [...plain, '+0']).flat()]
+      return json({ requestId: body.requestId, betId: 'cc1', gameCode: 'CITRUS_COAST', symbols, stake: body.stake, payout: 4.64, balance: 224.34, currency: 'USD', outcome: 'JACKPOT', multiplier: 15.47 })
+    }
+    if (path === '/api/games/JADE_FORTUNE/play') {
+      // COINs on reels 1-3 start the free games, envelopes x4 pay two ways through the WILDs; the dragon is the one picked.
+      // The first free game: four KOI through a WILD at x15, and envelopes on reels 1 and 5 for x20.
+      jadeSelection = body.selection
+      const base = ['COIN', 'Q', 'WILD', 'Q', 'K', 'ENVELOPE', 'COIN', 'LION', 'WILD', 'J', 'Q', 'ENVELOPE', 'COIN', 'ENVELOPE', 'A']
+      const koi = ['KOI', 'KOI', 'WILD', 'KOI', 'A', 'ENVELOPE', '9', 'K', '10', 'ENVELOPE', 'J', 'Q', 'TURTLE', 'J', 'CRANE']
+      const plain = ['A', 'K', 'Q', 'J', '10', '9', 'CRANE', 'LION', 'TURTLE', 'KOI', 'K', 'A', '9', 'Q', 'J']
+      const symbols = [...base, `FREE:${body.selection}:10`, ...koi, 'X:15', 'E:20', '+0', ...Array.from({ length: 9 }, () => [...plain, 'X:10', 'E:0', '+0']).flat()]
+      return json({ requestId: body.requestId, betId: 'jf1', gameCode: 'JADE_FORTUNE', symbols, stake: body.stake, payout: Math.round(93.4 * body.stake * 100) / 100, balance: 248.02, currency: 'USD', outcome: 'JACKPOT', multiplier: 93.4 })
+    }
+    if (path === '/api/games/FRUIT_RUSH/play') {
+      // Three watermelons on the line and three BONUS bells; then ten medal games, the first with a medal completing three cherries.
+      const base = ['SCATTER', 'GRAPE', 'CHERRY', 'MELON', 'MELON', 'MELON', 'LEMON', 'SCATTER', 'SCATTER']
+      const medal = ['PLUM', 'BAR', 'ORANGE', 'CHERRY', 'WILD1', 'CHERRY', 'SEVEN', 'GRAPE', 'DRAGON']
+      const plain = ['PLUM', 'BAR', 'ORANGE', 'CHERRY', 'GRAPE', 'SEVEN', 'SEVEN', 'GRAPE', 'DRAGON']
+      const symbols = [...base, 'FREE:10', ...medal, ...Array.from({ length: 9 }, () => plain).flat()]
+      return json({ requestId: body.requestId, betId: 'fr1', gameCode: 'FRUIT_RUSH', symbols, stake: body.stake, payout: Math.round(18 * body.stake * 100) / 100, balance: 221.7, currency: 'USD', outcome: 'BIG_WIN', multiplier: 18 })
+    }
+    if (path === '/api/games/WILD_BUFFALO/play') {
+      // Three aces on the line and three gold coins; then ten free games, the first with a BULL doubling three buffalo.
+      const base = ['SCATTER', 'K', 'BAR1', 'A', 'A', 'A', 'J', 'SCATTER', 'SCATTER']
+      const bull = ['TEN', 'Q', 'J', 'BUFFALO', 'WILD2', 'BUFFALO', 'K', 'BAR2', 'A']
+      const plain = ['TEN', 'Q', 'J', 'K', 'J', 'BAR1', 'A', 'BAR2', 'TEN']
+      const symbols = [...base, 'FREE:10', ...bull, ...Array.from({ length: 9 }, () => plain).flat()]
+      return json({ requestId: body.requestId, betId: 'wb1', gameCode: 'WILD_BUFFALO', symbols, stake: body.stake, payout: Math.round(25 * body.stake * 100) / 100, balance: 222.5, currency: 'USD', outcome: 'JACKPOT', multiplier: 25 })
+    }
+    if (path === '/api/games/QUICK_HIT/play') {
+      // Curtains at 3, 5, 4, 6 and 3 rows; five QUICKs, BONUS on reels 2-4 and INGOTs across; the pick screen finds 7 first, then 7 free spins.
+      const screen = columns => Array.from({ length: 30 }, (_, i) => { const reel = i % 5, row = Math.floor(i / 5), at = row - (6 - columns[reel].length); return at < 0 ? '-' : columns[reel][at] })
+      const base = screen([['INGOT', 'QUICK', 'A'], ['K', 'QUICK', 'BONUS', 'INGOT', 'Q'], ['BONUS', 'INGOT', 'QUICK', '9'], ['J', 'QUICK', 'BONUS', 'INGOT', '10', 'QUICK'], ['PEACH', 'K', 'J']])
+      const plain = screen([['A', 'K', 'Q'], ['J', '10', '9', 'A'], ['K', 'Q', 'J', '10', '9'], ['A', 'K', 'Q', 'J', '10', '9'], ['DRUM', 'COIN', 'PEACH']])
+      const symbols = [...base, 'PICK:10,7,15,7,12,10,7', 'FREE:7', ...Array.from({ length: 7 }, () => plain).flat()]
+      return json({ requestId: body.requestId, betId: 'qh1', gameCode: 'QUICK_HIT', symbols, stake: body.stake, payout: Math.round(12 * body.stake * 100) / 100, balance: 212.4, currency: 'USD', outcome: 'BIG_WIN', multiplier: 12 })
+    }
+    if (path === '/api/games/BLAZING_HIT/play') {
+      // Five red 7s across the middle, three HITs and FREE on reels 1, 3, 5; then ten free games, one with two HITs.
+      const base = ['FREE', 'HIT', 'FREE', 'CHERRY', 'FREE', 'R7', 'R7', 'WILD', 'R7', 'R7', 'LEMON', 'HIT', 'APPLE', 'HIT', 'BAR1']
+      const plain = ['CHERRY', 'LEMON', 'APPLE', 'BAR1', 'BAR2', 'LEMON', 'APPLE', 'BAR3', 'CHERRY', 'G7', 'APPLE', 'BAR2', 'LEMON', 'BAR1', 'CHERRY']
+      const hits = ['CHERRY', 'HIT', 'APPLE', 'HIT', 'BAR2', 'LEMON', 'APPLE', 'BAR3', 'CHERRY', 'G7', 'APPLE', 'BAR2', 'LEMON', 'BAR1', 'CHERRY']
+      const symbols = [...base, 'FREE:10', ...hits, ...Array.from({ length: 9 }, () => plain).flat()]
+      return json({ requestId: body.requestId, betId: 'bh1', gameCode: 'BLAZING_HIT', symbols, stake: body.stake, payout: Math.round(15 * body.stake * 100) / 100, balance: 220.5, currency: 'USD', outcome: 'BIG_WIN', multiplier: 15 })
     }
     if (path === '/api/games/SIMPLE_DOLLAR/play') {
       // 1 · 0 · 0 makes 100, times the 2x multiplier reel: 200x the bet.
@@ -850,6 +933,125 @@ await page.getByRole('button', { name: /Tap to skip the count/ }).click({ timeou
 await page.getByRole('button', { name: /Tap to collect/ }).click({ timeout: 8000 }).catch(() => {})
 await audit('43-stars-stripes-done')
 console.log('## stars & stripes  (red, white and blue in order, 250x, 25.00)')
+await page.getByLabel('Back to lobby').first().click()
+
+await page.getByRole('tab', { name: 'SLOTS' }).click()
+await page.getByLabel("Play Wild Buffalo").first().click()
+await page.getByTestId('game-loading').waitFor({ state: 'detached', timeout: 15000 }).catch(() => {})
+await page.getByLabel('Spin').first().waitFor({ timeout: 15000 }).catch(() => findings.push("Wild Buffalo: the game did not open"))
+await audit('53-wild-buffalo')
+await page.getByRole('button', { name: 'Spin', exact: true }).click()
+await page.getByText(/THREE ACES/).first().waitFor({ timeout: 20000 }).catch(() => findings.push("Wild Buffalo: three aces never paid"))
+await page.screenshot({ path: `${OUT}/53-wild-buffalo-aces.png` })
+await page.getByText('10 FREE SPINS').first().waitFor({ timeout: 30000 }).catch(() => findings.push("Wild Buffalo: the free games never started"))
+await page.getByText(/THREE BUFFALO/).first().waitFor({ timeout: 30000 }).catch(() => findings.push("Wild Buffalo: the BULL never completed three buffalo"))
+await audit('53-wild-buffalo-free')
+await page.getByText('WIN 2.50').waitFor({ timeout: 90000 }).catch(() => findings.push("Wild Buffalo: the round never showed the server's 2.50"))
+await page.getByRole('button', { name: /Tap to skip the count/ }).click({ timeout: 8000 }).catch(() => {})
+await page.getByRole('button', { name: /Tap to collect/ }).click({ timeout: 8000 }).catch(() => {})
+await audit('53-wild-buffalo-done')
+console.log('## wild buffalo  (pay boards, three aces, three coins, ten free games with the BULL, 2.50)')
+await page.getByLabel('Back to lobby').first().click()
+
+// Citrus Coast: lemons x4 through a bell, the LUCKY bonus pulled three times (BAR, bell, LUCKY), ten free games at double.
+await page.getByRole('tab', { name: 'SLOTS' }).click()
+await page.getByLabel("Play Citrus Coast").first().click()
+await page.getByTestId('game-loading').waitFor({ state: 'detached', timeout: 15000 }).catch(() => {})
+await page.getByLabel('Spin').first().waitFor({ timeout: 15000 }).catch(() => findings.push("Citrus Coast: the game did not open"))
+await audit('56-citrus-coast')
+await page.getByRole('button', { name: 'Spin', exact: true }).click()
+await page.getByText(/4 LEMONS · LINE 1 · 0\.70/).first().waitFor({ timeout: 20000 }).catch(() => findings.push("Citrus Coast: four lemons through the bell never paid 0.70"))
+for (let pull = 0; pull < 3; pull++) await page.getByRole('button', { name: 'Pull the lever' }).click({ timeout: 20000 }).catch(() => findings.push(`Citrus Coast: lever pull ${pull + 1} failed`))
+await page.getByText(/LUCKY BONUS · 2\.00 · TOTAL 3\.80/).first().waitFor({ timeout: 30000 }).catch(() => findings.push("Citrus Coast: the bonus never totalled 3.80 (BAR, bell, LUCKY)"))
+await audit('56-citrus-coast-bonus')
+await page.getByText(/3 MELONS · LINE 1 · 0\.14 \(×2\)/).first().waitFor({ timeout: 30000 }).catch(() => findings.push("Citrus Coast: three melons never paid double in a free game"))
+await audit('56-citrus-coast-free')
+await page.getByText('WIN 4.64').waitFor({ timeout: 90000 }).catch(() => findings.push("Citrus Coast: the round never showed the server's 4.64"))
+await page.getByRole('button', { name: /Tap to skip the count/ }).click({ timeout: 8000 }).catch(() => {})
+await page.getByRole('button', { name: /Tap to collect/ }).click({ timeout: 8000 }).catch(() => {})
+await audit('56-citrus-coast-done')
+console.log('## citrus coast  (30 lines, lemons x4 through a bell, LUCKY bonus three pulls 3.80, ten free games at double, 4.64)')
+await page.getByLabel('Back to lobby').first().click()
+
+// Jade Fortune: pick the GOLD dragon, COINs on three reels, envelopes x4 two ways, ten free games with four KOI at x15.
+await page.getByRole('tab', { name: 'SLOTS' }).click()
+await page.getByLabel("Play Jade Fortune").first().click()
+await page.getByTestId('game-loading').waitFor({ state: 'detached', timeout: 15000 }).catch(() => {})
+await page.getByLabel('Spin').first().waitFor({ timeout: 15000 }).catch(() => findings.push("Jade Fortune: the game did not open"))
+await page.getByRole('radio', { name: /GOLD dragon/ }).click().catch(() => findings.push("Jade Fortune: the GOLD dragon could not be picked"))
+await audit('55-jade-fortune')
+await page.getByRole('button', { name: 'Spin', exact: true }).click()
+await page.getByText(/3 COIN REELS/).first().waitFor({ timeout: 20000 }).catch(() => findings.push("Jade Fortune: three COIN reels never paid"))
+await page.getByText(/ENVELOPE ×4 · 2 WAYS/).first().waitFor({ timeout: 20000 }).catch(() => findings.push("Jade Fortune: envelopes x4 never paid two ways"))
+await page.screenshot({ path: `${OUT}/55-jade-fortune-ways.png` })
+await page.getByText('10 FREE GAMES').first().waitFor({ timeout: 30000 }).catch(() => findings.push("Jade Fortune: the free games never started"))
+await page.getByText(/KOI ×4 · 1 WAY · 18\.00 \(WILD ×15\)/).first().waitFor({ timeout: 30000 }).catch(() => findings.push("Jade Fortune: four KOI never paid x15 through the WILD"))
+await audit('55-jade-fortune-free')
+await page.getByText('WIN 28.02').waitFor({ timeout: 90000 }).catch(() => findings.push("Jade Fortune: the round never showed the server's 28.02"))
+if (jadeSelection !== 'GOLD') findings.push(`Jade Fortune: the play sent dragon ${jadeSelection}, not GOLD`)
+await page.getByRole('button', { name: /Tap to skip the count/ }).click({ timeout: 8000 }).catch(() => {})
+await page.getByRole('button', { name: /Tap to collect/ }).click({ timeout: 8000 }).catch(() => {})
+await audit('55-jade-fortune-done')
+console.log('## jade fortune  (243 ways, GOLD dragon sent, three coin reels, envelopes two ways, ten free games, koi ×15, 28.02)')
+await page.getByLabel('Back to lobby').first().click()
+
+// Fruit Rush: the paytable panel, three watermelons sliced, three BONUS bells, ten medal games with a medal completing cherries ×3.
+await page.getByRole('tab', { name: 'SLOTS' }).click()
+await page.getByLabel("Play Fruit Rush").first().click()
+await page.getByTestId('game-loading').waitFor({ state: 'detached', timeout: 15000 }).catch(() => {})
+await page.getByLabel('Spin').first().waitFor({ timeout: 15000 }).catch(() => findings.push("Fruit Rush: the game did not open"))
+await audit('54-fruit-rush')
+await page.getByRole('button', { name: 'Spin', exact: true }).click()
+await page.getByText(/THREE WATERMELONS/).first().waitFor({ timeout: 20000 }).catch(() => findings.push("Fruit Rush: three watermelons never paid"))
+await page.waitForTimeout(450)
+await page.screenshot({ path: `${OUT}/54-fruit-rush-slice.png` })
+await page.getByText('10 MEDAL GAMES').first().waitFor({ timeout: 30000 }).catch(() => findings.push("Fruit Rush: the medal games never started"))
+await page.getByText(/THREE CHERRIES.*×3/).first().waitFor({ timeout: 30000 }).catch(() => findings.push("Fruit Rush: the medal never completed three cherries at ×3"))
+await audit('54-fruit-rush-medal')
+await page.getByText('WIN 1.80').waitFor({ timeout: 90000 }).catch(() => findings.push("Fruit Rush: the round never showed the server's 1.80"))
+await page.getByRole('button', { name: /Tap to skip the count/ }).click({ timeout: 8000 }).catch(() => {})
+await page.getByRole('button', { name: /Tap to collect/ }).click({ timeout: 8000 }).catch(() => {})
+await audit('54-fruit-rush-done')
+console.log('## fruit rush  (paytable panel, three watermelons sliced, three bells, ten medal games, cherries ×3, 1.80)')
+await page.getByLabel('Back to lobby').first().click()
+
+await page.getByRole('tab', { name: 'SLOTS' }).click()
+await page.getByLabel("Play Quick Hit").first().click()
+await page.getByTestId('game-loading').waitFor({ state: 'detached', timeout: 15000 }).catch(() => {})
+await page.getByLabel('Spin').first().waitFor({ timeout: 15000 }).catch(() => findings.push("Quick Hit: the game did not open"))
+await audit('52-quick-hit')
+await page.getByRole('button', { name: 'Spin', exact: true }).click()
+await page.getByText('5 QUICK HIT').first().waitFor({ timeout: 20000 }).catch(() => findings.push("Quick Hit: five QUICKs never paid"))
+await page.screenshot({ path: `${OUT}/52-quick-hit-5.png` })
+await page.getByText('PICK A BOX · FIND 3 TO WIN').waitFor({ timeout: 30000 }).catch(() => findings.push("Quick Hit: the pick screen never opened"))
+await page.getByLabel('Box 1', { exact: true }).click({ timeout: 5000 }).catch(() => findings.push("Quick Hit: a pick box could not be tapped"))
+await audit('52-quick-hit-pick')
+await page.getByText(/^7 FREE SPINS$/).first().waitFor({ timeout: 40000 }).catch(() => findings.push("Quick Hit: the pick never awarded 7 free spins"))
+await page.waitForTimeout(3500)
+await audit('52-quick-hit-free')
+await page.getByText('WIN 2.40').waitFor({ timeout: 90000 }).catch(() => findings.push("Quick Hit: the round never showed the server's 2.40"))
+await page.getByRole('button', { name: /Tap to skip the count/ }).click({ timeout: 8000 }).catch(() => {})
+await page.getByRole('button', { name: /Tap to collect/ }).click({ timeout: 8000 }).catch(() => {})
+await audit('52-quick-hit-done')
+console.log('## quick hit  (curtains, five QUICKs, BONUS pick screen, seven free spins, 2.40)')
+await page.getByLabel('Back to lobby').first().click()
+
+await page.getByRole('tab', { name: 'SLOTS' }).click()
+await page.getByLabel("Play Blazing Hit").first().click()
+await page.getByTestId('game-loading').waitFor({ state: 'detached', timeout: 15000 }).catch(() => {})
+await page.getByLabel('Spin').first().waitFor({ timeout: 15000 }).catch(() => findings.push("Blazing Hit: the game did not open"))
+await audit('51-blazing')
+await page.getByRole('button', { name: 'Spin', exact: true }).click()
+await page.getByText('OF A').first().waitFor({ timeout: 20000 }).catch(() => findings.push("Blazing Hit: 5 OF A KIND never slammed in"))
+await page.screenshot({ path: `${OUT}/51-blazing-5.png` })
+await page.getByText(/10 FREE SPIN/).first().waitFor({ timeout: 30000 }).catch(() => findings.push("Blazing Hit: the free games never started"))
+await page.waitForTimeout(4000)
+await audit('51-blazing-free')
+await page.getByText('WIN 3.75').waitFor({ timeout: 90000 }).catch(() => findings.push("Blazing Hit: the round never showed the server's 3.75"))
+await page.getByRole('button', { name: /Tap to skip the count/ }).click({ timeout: 8000 }).catch(() => {})
+await page.getByRole('button', { name: /Tap to collect/ }).click({ timeout: 8000 }).catch(() => {})
+await audit('51-blazing-done')
+console.log('## blazing hit  (5 of a kind, three HITs, ten free games, 3.75)')
 await page.getByLabel('Back to lobby').first().click()
 
 await page.getByRole('tab', { name: 'SLOTS' }).click()
