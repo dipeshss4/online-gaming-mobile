@@ -180,9 +180,10 @@ function Main() {
     <View style={s.content}><LobbySkeleton landscape={landscape}/></View></SafeAreaView>;
   return <SafeAreaView style={s.root}><StatusBar style="light" /><KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
     {!token ? <AuthLook site={site}>
-      <Text style={s.kicker}>{site.content.signIn.formKicker}</Text>
-      <Text style={[s.title,{fontFamily:Platform.OS==='android'?'serif':'Georgia',fontSize:32}]}>{register ? site.content.signIn.registerTitle : site.content.signIn.loginTitle}</Text><Text style={s.muted}>{register ? site.content.signIn.registerSubtitle : site.content.signIn.loginSubtitle}</Text>
-      <Text style={s.kicker}>EMAIL ADDRESS</Text><Field value={email} set={setEmail} placeholder="Email address" /><Text style={s.kicker}>PASSWORD</Text><Field value={password} set={setPassword} placeholder="Password" secret />
+      {/* Sideways there is little height: the fields' own hints stand in for their labels, so Sign In needs no scrolling. */}
+      {!landscape && <Text style={s.kicker}>{site.content.signIn.formKicker}</Text>}
+      <Text style={[s.title,{fontFamily:Platform.OS==='android'?'serif':'Georgia',fontSize:landscape?24:32}]}>{register ? site.content.signIn.registerTitle : site.content.signIn.loginTitle}</Text><Text style={s.muted}>{register ? site.content.signIn.registerSubtitle : site.content.signIn.loginSubtitle}</Text>
+      {!landscape && <Text style={s.kicker}>EMAIL ADDRESS</Text>}<Field value={email} set={setEmail} placeholder="Email address" />{!landscape && <Text style={s.kicker}>PASSWORD</Text>}<Field value={password} set={setPassword} placeholder="Password" secret />
       {!!error && <Text accessibilityRole="alert" style={s.error}>{error}</Text>}
       {register&&!site.registrationEnabled&&<Text style={s.error}>{site.content.signIn.registrationClosed}</Text>}
       <Button title={busy ? 'Processing…' : register ? 'Create Account' : 'Sign In'} onPress={authenticate} disabled={busy||(register&&!site.registrationEnabled)} />
