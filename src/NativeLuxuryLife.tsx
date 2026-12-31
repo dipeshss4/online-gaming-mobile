@@ -17,52 +17,63 @@ import { GameShell, PayRow, Rules } from './GameShell';
 import { usePace } from './playControls';
 
 /**
- * Luxury Life in the app: five reels, three rows, fifteen lines, and the DOUBLE diamond wild that doubles every win it
- * is part of, and the gold KEY: three or more anywhere pay and start tripled free spins. The round comes whole from the
- * server (LuxuryLifeEngine): the base spin's fifteen cells, then FREE:n and each free spin's; this spins the reels onto
- * each screen in turn, lights its KEYs, and draws each winning line while the meter counts up.
+ * Luxury Life in the app: five reels, three rows, fifteen lines, the DOUBLE diamond (reels 2 to 4) that is wild and
+ * doubles a line it is part of, and the gold KEY: three or more anywhere pay and start 10 free spins at 2x, where every
+ * DOUBLE is collected in the tray under the reels and raises the multiplier for the spins after it (to 29x). The round
+ * comes whole from the server (LuxuryLifeEngine): the base spin's fifteen cells, then FREE:10 and each free spin's;
+ * this spins the reels onto each screen in turn, lights its KEYs, and draws each winning line while the meter counts up.
  */
 export const supportsLuxuryLife = (game: Game) => game.engine?.layout === 'LINES_5X3';
-const REELS = 5, ROWS = 3, CELLS = 15, WILD = 'DOUBLE', KEY = 'KEY', FIVE_WILDS = 1000;
-const KEY_PAYS = [2, 10, 50], FREE_SPINS = [8, 12, 20], FREE_MULTIPLIER = 3;
+const REELS = 5, ROWS = 3, CELLS = 15, WILD = 'DOUBLE', KEY = 'KEY', TRAY = 30;
+const KEY_PAYS = [2, 15, 100], FREE_START = 2, FREE_MAX = 29;
+/** Pays in line bets for two, three, four and five in a row; only the yacht and the jet pay for two. */
 const PAYS: Record<string, number[]> = {
-  YACHT: [25, 100, 500], JET: [20, 75, 300], LIMO: [15, 50, 200], RING: [10, 30, 120],
-  WATCH: [8, 25, 100], GOLD: [5, 15, 60], COIN: [4, 12, 40], SILVER: [3, 8, 30],
+  YACHT: [10, 50, 500, 5000], JET: [5, 30, 200, 1000], LIMO: [0, 20, 100, 500], RING: [0, 15, 75, 200], CASH: [0, 10, 50, 200],
+  WATCH: [0, 10, 30, 150], GOLD: [0, 5, 30, 150], SILVER: [0, 5, 25, 120], COIN: [0, 5, 20, 100],
 };
 const ART: Record<string, number> = {
   YACHT: require('../assets/luxury/YACHT.png'), JET: require('../assets/luxury/JET.png'), LIMO: require('../assets/luxury/LIMO.png'),
-  RING: require('../assets/luxury/RING.png'), WATCH: require('../assets/luxury/WATCH.png'), GOLD: require('../assets/luxury/GOLD.png'),
+  RING: require('../assets/luxury/RING.png'), CASH: require('../assets/luxury/CASH.png'), WATCH: require('../assets/luxury/WATCH.png'), GOLD: require('../assets/luxury/GOLD.png'),
   COIN: require('../assets/luxury/COIN.png'), SILVER: require('../assets/luxury/SILVER.png'), DOUBLE: require('../assets/luxury/DOUBLE.png'),
   KEY: require('../assets/luxury/KEY.png'),
 };
-const STRIP = ['YACHT', 'COIN', 'RING', 'DOUBLE', 'SILVER', 'KEY', 'JET', 'GOLD', 'WATCH', 'LIMO'];
+const STRIP = ['YACHT', 'COIN', 'RING', 'DOUBLE', 'SILVER', 'KEY', 'JET', 'CASH', 'GOLD', 'WATCH', 'LIMO'];
 const FALLBACK = [[1, 1, 1, 1, 1], [0, 0, 0, 0, 0], [2, 2, 2, 2, 2], [0, 1, 2, 1, 0], [2, 1, 0, 1, 2], [0, 0, 1, 2, 2], [2, 2, 1, 0, 0],
   [1, 0, 0, 0, 1], [1, 2, 2, 2, 1], [0, 1, 1, 1, 0], [2, 1, 1, 1, 2], [1, 0, 1, 2, 1], [1, 2, 1, 0, 1], [0, 1, 0, 1, 0], [2, 1, 2, 1, 2]]
   .map(rows => rows.map((row, reel) => row * REELS + reel));
 const LINE_COLOURS = ['#ffd84a', '#ff5ab4', '#5ad8ff', '#7aff8a', '#ff9a3a', '#c48aff', '#ff6a6a', '#5affd8', '#fff07a', '#ff8ad8', '#8ab4ff', '#d8ff5a', '#ffb45a', '#5a9aff', '#ff5a8a'];
 const cash = (n: number) => n.toFixed(2);
+const IDLE = 'THE BEST THINGS IN LIFE';
 const pause = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
-/** A line's pay in line bets and how many cells it covers, read as the server reads it. */
-function linePay(line: string[]) {
-  const target = line.find(cell => cell !== WILD);
-  if (!target) return { pays: FIVE_WILDS, count: REELS };
-  if (target === KEY) return { pays: 0, count: 0 };
-  let count = 0, wilds = 0;
-  while (count < REELS && (line[count] === target || line[count] === WILD)) { if (line[count] === WILD) wilds++; count++; }
-  return count >= 3 ? { pays: PAYS[target][count - 3] * 2 ** wilds, count } : { pays: 0, count: 0 };
+/** A line's pay in line bets and how many cells it covers, read as the server reads it: a DOUBLE in the run doubles
+ * it once, except in the free spins (doubles false), where the multiplier does the work. */
+function linePay(line: string[], doubles: boolean) {
+  const target = line[0];
+  if (!PAYS[target]) return { pays: 0, count: 0 };
+  let count = 0, wild = false;
+  while (count < REELS && (line[count] === target || line[count] === WILD)) { wild ||= line[count] === WILD; count++; }
+  const pays = count >= 2 ? PAYS[target][count - 2] : 0;
+  return pays ? { pays: wild && doubles ? pays * 2 : pays, count } : { pays: 0, count: 0 };
 }
 const keysOn = (screen: string[]) => screen.filter(cell => cell === KEY).length;
 const keyPay = (keys: number) => keys >= 3 ? KEY_PAYS[Math.min(keys, 5) - 3] : 0;
-/** A round's screens: the base spin, then each free spin. */
+/** A round's screens: the base spin, then each free spin with the multiplier it is paid at (2x, plus every DOUBLE
+ * collected on the spins before it, to 29x). */
 function parseRound(symbols: string[]) {
   const base = symbols.slice(0, CELLS), token = symbols[CELLS];
   const count = token?.startsWith('FREE:') ? Number(token.slice(5)) : 0;
-  return { base, free: Array.from({ length: count }, (_, s) => symbols.slice(CELLS + 1 + s * CELLS, CELLS + 1 + (s + 1) * CELLS)) };
+  let multiplier = FREE_START;
+  const free = Array.from({ length: count }, (_, s) => {
+    const cells = symbols.slice(CELLS + 1 + s * CELLS, CELLS + 1 + (s + 1) * CELLS), at = multiplier;
+    multiplier = Math.min(FREE_MAX, multiplier + cells.filter(cell => cell === WILD).length);
+    return { cells, multiplier: at };
+  });
+  return { base, free };
 }
 type LineWin = { index: number; cells: number[]; pays: number; count: number };
-const winningLines = (screen: string[], lines: number[][]): LineWin[] =>
-  lines.map((cells, index) => ({ index, cells, ...linePay(cells.map(cell => screen[cell])) })).filter(found => found.pays > 0);
+const winningLines = (screen: string[], lines: number[][], doubles = true): LineWin[] =>
+  lines.map((cells, index) => ({ index, cells, ...linePay(cells.map(cell => screen[cell]), doubles) })).filter(found => found.pays > 0);
 
 export function NativeLuxuryLife({ game, token, userId, initialBalance, onClose, onSettled }: { game: Game; token: string; userId: string; initialBalance: Balance | null; onClose: () => void; onSettled: () => void }) {
   const lines = game.engine?.lines?.length ? game.engine.lines : FALLBACK;
@@ -71,13 +82,14 @@ export function NativeLuxuryLife({ game, token, userId, initialBalance, onClose,
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [reduced, setReduced] = useState(false);
   const [screen, setScreen] = useState<string[]>(() => Array.from({ length: CELLS }, (_, i) => STRIP[(i * 4) % STRIP.length]));
   const [stopped, setStopped] = useState(REELS), [wins, setWins] = useState<LineWin[]>([]), [shown, setShown] = useState<number | null>(null);
-  const [free, setFree] = useState<{ spin: number; of: number } | null>(null), [keysLit, setKeysLit] = useState(false);
+  const [free, setFree] = useState<{ spin: number; of: number; multiplier: number; collected: number } | null>(null), [keysLit, setKeysLit] = useState(false);
+  const bump = useRef(new Animated.Value(1)).current;
   // Near-miss suspense: the reel the feature now hangs on (and every one after it) spins on, slower and glowing.
   const [teaseFrom, setTeaseFrom] = useState<number | null>(null);
   const [lineLabel, setLineLabel] = useState('');
   const [banner, setBanner] = useState<string | null>(null), [meter, setMeter] = useState(0), [win, setWin] = useState<Win | null>(null);
-  const [status, setStatus] = useState('DOUBLE WILDS DOUBLE EVERY WIN');
-  const alive = useRef(true), lock = useRef(false), fast = useRef(false);
+  const [status, setStatus] = useState(IDLE);
+  const alive = useRef(true), lock = useRef(false), fast = useRef(false), linePays = useRef(0);
   const slam = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     alive.current = true;
@@ -109,7 +121,7 @@ export function NativeLuxuryLife({ game, token, userId, initialBalance, onClose,
       const round = parseRound(data.symbols), perLine = data.stake / lines.length;
       // One screen: the reels land on it, its KEYs glow and its lines are drawn, and the meter climbs by what it paid.
       let running = 0;
-      const playScreen = async (cells: string[], factor: number, first: boolean) => {
+      const playScreen = async (cells: string[], factor: number, first: boolean, doubles: boolean) => {
         setWins([]); setShown(null); setKeysLit(false);
         if (!first) { setStopped(0); sound.play('spin'); }
         setScreen(cells);
@@ -123,19 +135,19 @@ export function NativeLuxuryLife({ game, token, userId, initialBalance, onClose,
           setStopped(reel); sound.play('reel-land'); await wait(first ? 200 : 140);
         }
         setTeaseFrom(null);
-        const found = winningLines(cells, lines), keys = keysOn(cells);
+        const found = winningLines(cells, lines, doubles), keys = keysOn(cells);
         if (keys >= 3 || found.length) await wait(450);   // the last reel lands before anything lights
         if (keys >= 3) {
           setKeysLit(true); running += keyPay(keys) * data.stake * factor; setMeter(running);
           setStatus(`${keys} KEYS · ${cash(keyPay(keys) * data.stake * factor)}`); sound.play('coins'); feel('heavy'); await wait(900);
         }
         if (found.length) {
-          setWins(found);
+          setWins(found); linePays.current = perLine * factor;
           const before = running;
           for (const line of found.slice(0, 6)) {
             if (!alive.current) return false;
             setShown(line.index); setLineLabel(cash(line.pays * perLine * factor)); running += line.pays * perLine * factor; setMeter(running);
-            setStatus(`LINE ${line.index + 1} · ${cash(line.pays * perLine * factor)}${factor > 1 ? ' (×3)' : ''}`); feel('select'); sound.play('reel-land');
+            setStatus(`LINE ${line.index + 1} · ${cash(line.pays * perLine * factor)}${factor > 1 ? ` (×${factor})` : ''}`); feel('select'); sound.play('reel-land');
             await wait(found.length > 3 ? 520 : 800);
           }
           setShown(null);
@@ -144,13 +156,24 @@ export function NativeLuxuryLife({ game, token, userId, initialBalance, onClose,
         }
         return true;
       };
-      if (!await playScreen(round.base, 1, true)) return;
+      if (!await playScreen(round.base, 1, true, true)) return;
       if (round.free.length) {
-        sound.play('bigwin'); await show(`${round.free.length} FREE SPINS`, 1800);
+        sound.play('bigwin'); await show(`${round.free.length} FREE SPINS AT ${FREE_START}X`, 1800);
+        let collected = 0;
         for (let spin = 0; spin < round.free.length; spin++) {
           if (!alive.current) return;
-          setFree({ spin: spin + 1, of: round.free.length }); setStatus(`FREE SPIN ${spin + 1} / ${round.free.length} · EVERY WIN ×${FREE_MULTIPLIER}`);
-          if (!await playScreen(round.free[spin], FREE_MULTIPLIER, false)) return;
+          const { cells, multiplier } = round.free[spin];
+          setFree({ spin: spin + 1, of: round.free.length, multiplier, collected }); setStatus(`FREE SPIN ${spin + 1} / ${round.free.length} · WINS ×${multiplier}`);
+          if (!await playScreen(cells, multiplier, false, false)) return;
+          // Every DOUBLE that landed drops into the tray and the multiplier climbs for the spins after this one.
+          const landed = cells.filter(cell => cell === WILD).length;
+          if (landed) {
+            collected += landed;
+            const next = Math.min(FREE_MAX, multiplier + landed);
+            setFree({ spin: spin + 1, of: round.free.length, multiplier: next, collected }); setStatus(`+${landed} DIAMOND${landed > 1 ? 'S' : ''} · WINS ×${next}`);
+            bump.setValue(1.8); Animated.spring(bump, { toValue: 1, friction: 4, tension: 120, useNativeDriver: true }).start();
+            sound.play('coins'); feel('heavy'); await wait(900);
+          }
           await wait(300);
         }
         setFree(null); await show('FREE SPINS COMPLETE', 1600);
@@ -159,7 +182,7 @@ export function NativeLuxuryLife({ game, token, userId, initialBalance, onClose,
       else if (winningLines(round.base, lines).some(line => line.cells.slice(0, line.count).some(cell => round.base[cell] === WILD))) await show('DOUBLED!', 1000);
       if (!alive.current) return;
       setMeter(data.payout); setWallet(current => current ? { ...current, balance: data.balance, currency: data.currency } : current);
-      setStatus(data.payout > 0 ? `WIN ${cash(data.payout)}` : 'DOUBLE WILDS DOUBLE EVERY WIN');
+      setStatus(data.payout > 0 ? `WIN ${cash(data.payout)}` : IDLE);
       feel(data.payout > 0 ? 'win' : 'tap'); sound.result(data.payout > 0 ? data.multiplier : 0);
       if (data.payout > 0) setWin({ payout: data.payout, stake: data.stake, multiplier: data.multiplier, currency: data.currency, id: data.betId });
       play.pace.report({ payout: data.payout, stake: data.stake, multiplier: data.multiplier });
@@ -167,11 +190,18 @@ export function NativeLuxuryLife({ game, token, userId, initialBalance, onClose,
     } catch (e) {
       if (!alive.current) return;
       if (!pending && e instanceof ApiError && [400, 401, 403, 404, 422, 429].includes(e.status)) await clearPending(userId).then(() => setPending(null)).catch(() => {});
-      feel('warn'); setStatus('DOUBLE WILDS DOUBLE EVERY WIN');
+      feel('warn'); setStatus(IDLE);
       setError(`${e instanceof Error ? e.message : 'Unable to play'}${submitted ? ' If a bet is pending, use Recover with the same request ID.' : ''}`);
     } finally { lock.current = false; if (alive.current) { setBusy(false); setStopped(REELS); setFree(null); } }
   }
 
+  // After the round, the winning lines keep taking turns, each in its colour, until the next spin.
+  useEffect(() => {
+    if (busy || wins.length < 1 || reduced) return;
+    let k = 0;
+    const timer = setInterval(() => { const line = wins[k % wins.length]; setShown(line.index); setLineLabel(cash(line.pays * linePays.current)); k++; }, 1300);
+    return () => clearInterval(timer);
+  }, [busy, wins, reduced]);
   const drawn = shown === null ? wins : wins.filter(line => line.index === shown);
   const litBy = new Map<number, string>();
   for (const line of drawn) for (const cell of line.cells.slice(0, line.count)) if (!litBy.has(cell)) litBy.set(cell, LINE_COLOURS[line.index % LINE_COLOURS.length]);
@@ -183,25 +213,26 @@ export function NativeLuxuryLife({ game, token, userId, initialBalance, onClose,
     win={cash(meter)}
     spin={{ busy, label: pending ? 'RECOVER' : 'SPIN', accessibilityLabel: pending ? 'Recover bet' : 'Spin', onPress: spin, disabled: busy || !ready || (!!pending && pending.gameCode !== game.code) }}
     overlay={<>
-      {free && <View pointerEvents="none" style={l.freeBadge}><Text style={l.freeText}>FREE SPIN</Text><Text style={l.freeCount}>{free.spin} / {free.of}</Text><Text style={l.freeText}>WINS ×{FREE_MULTIPLIER}</Text></View>}
+      {free && <View pointerEvents="none" style={l.freeBadge}><Text style={l.freeText}>FREE SPIN</Text><Text style={l.freeCount}>{free.spin} / {free.of}</Text><Text style={l.freeText}>WINS ×{free.multiplier}</Text></View>}
       {banner && <Animated.View pointerEvents="none" style={[l.banner, banner === 'MEGA WIN' && l.mega, { transform: [{ scale: slam.interpolate({ inputRange: [0, 1], outputRange: [2.4, 1] }) }], opacity: slam }]}><Text style={[l.bannerText, banner === 'MEGA WIN' && { fontSize: 58 }]}>{banner}</Text></Animated.View>}
       <WinCelebration win={win} /><BigWin win={win} />
     </>}
     info={<>
-      <PayRow label={<View style={l.special}><Image source={ART.KEY} style={{ width: 40, height: 40 }} resizeMode="contain" /><Text style={[s.small, { flexShrink: 1 }]}>Scatter, pays anywhere. 3 / 4 / 5 start {FREE_SPINS.join(' / ')} free spins, every win ×{FREE_MULTIPLIER}.</Text></View>}
+      <PayRow label={<View style={l.special}><Image source={ART.KEY} style={{ width: 40, height: 40 }} resizeMode="contain" /><Text style={[s.small, { flexShrink: 1 }]}>Scatter, pays anywhere ×3 / ×4 / ×5. Three or more start 10 free spins at 2x.</Text></View>}
         pays={KEY_PAYS.map(x => cash(x * (pending ? pending.stake : stake))).join(' / ')} />
-      <PayRow label={<View style={l.special}><Image source={ART.DOUBLE} style={{ width: 40, height: 40 }} resizeMode="contain" /><Text style={[s.small, { flexShrink: 1 }]}>Wild. Each DOUBLE in a win doubles it; five on a line pay {FIVE_WILDS} line bets.</Text></View>} pays="×2" />
-      {Object.entries(PAYS).map(([name, p]) => <PayRow key={name} label={<View style={l.special}><Image source={ART[name]} style={{ width: 40, height: 40 }} resizeMode="contain" /><Text style={s.small}>×3 / ×4 / ×5</Text></View>}
-        pays={`${cash(p[0] * perLine)} / ${cash(p[1] * perLine)} / ${cash(p[2] * perLine)}`} />)}
+      <PayRow label={<View style={l.special}><Image source={ART.DOUBLE} style={{ width: 40, height: 40 }} resizeMode="contain" /><Text style={[s.small, { flexShrink: 1 }]}>Wild on reels 2, 3 and 4; a line with one pays double. In free spins each one adds 1 to the multiplier, up to 29x.</Text></View>} pays="×2" />
+      {Object.entries(PAYS).map(([name, p]) => { const counts = [5, 4, 3, 2].filter(n => p[n - 2] > 0);
+        return <PayRow key={name} label={<View style={l.special}><Image source={ART[name]} style={{ width: 40, height: 40 }} resizeMode="contain" /><Text style={s.small}>{counts.map(n => `×${n}`).join(' / ')}</Text></View>}
+          pays={counts.map(n => cash(p[n - 2] * perLine)).join(' / ')} />; })}
       <Rules rules={game.engine?.rules} />
     </>}>
     {stage => {
       // Line numbers down both sides like the cabinet, the reels as big as the stage allows.
-      const cell = Math.max(40, Math.floor(Math.min((stage.height - 30) / ROWS, (stage.width - 110) / (REELS * 1.12))));
+      const cell = Math.max(40, Math.floor(Math.min((stage.height - 34 - TRAY) / ROWS, (stage.width - 110) / (REELS * 1.12))));
       const won = new Set(wins.map(line => line.index));
       const numbers = (odd: boolean) => <View style={[l.numbers, { height: cell * ROWS }]}>{lines.map((_, i) => i).filter(i => (i % 2 === 1) === odd).map(i =>
         <Text key={i} style={[l.number, won.has(i) && { backgroundColor: LINE_COLOURS[i % LINE_COLOURS.length], color: '#100418', borderColor: LINE_COLOURS[i % LINE_COLOURS.length] }]}>{i + 1}</Text>)}</View>;
-      return <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+      return <View style={{ alignItems: 'center', gap: 4 }}><View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
         {numbers(false)}
         <MarqueeFrame colors={free ? ['#fff6c0', '#e8a81a', '#5a3a04'] : ['#fff0b0', '#c0187a', '#3a0530']} bulb="#ffe8a0" excited={wins.length > 0 || !!free || keysLit} reduced={reduced}>
           <LinearGradient colors={['#3a1048', '#14061c']} style={l.cabinet}>
@@ -216,7 +247,15 @@ export function NativeLuxuryLife({ game, token, userId, initialBalance, onClose,
           </LinearGradient>
         </MarqueeFrame>
         {numbers(true)}
-      </View>;
+      </View>
+      {/* Under the reels: how the feature works, and in the free spins the DOUBLEs collected and the multiplier they raised. */}
+      <View style={[l.tray, { width: cell * 1.08 * REELS + 40 }, free && l.trayOn]} accessibilityLabel={free ? `${free.collected} diamonds collected, wins times ${free.multiplier}` : undefined}>
+        {free ? <>
+          <Text style={l.trayLabel}>DIAMONDS</Text>
+          <View style={l.gems}>{Array.from({ length: Math.min(free.collected, 27) }, (_, i) => <Image key={i} source={ART.DOUBLE} style={l.gem} resizeMode="contain" />)}</View>
+          <Animated.Text style={[l.multi, { transform: [{ scale: bump }] }]}>×{free.multiplier}</Animated.Text>
+        </> : <Text numberOfLines={1} style={l.trayHint}>3 KEYS: 10 FREE SPINS · EACH DIAMOND +1X</Text>}
+      </View></View>;
     }}
   </GameShell>;
 }
@@ -227,6 +266,13 @@ const l = StyleSheet.create({
   numbers: { justifyContent: 'space-around' },
   number: { width: 24, textAlign: 'center', fontSize: 11, fontWeight: '900', color: '#ffffff77', borderRadius: 6, borderWidth: 1, borderColor: '#ffffff22', backgroundColor: '#ffffff0c', overflow: 'hidden', paddingVertical: 1 },
   special: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  tray: { height: TRAY, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 10, borderRadius: 12, borderWidth: 1, borderColor: '#e8c45a44', backgroundColor: '#14061ccc' },
+  trayOn: { justifyContent: 'flex-start', borderWidth: 2, borderColor: '#ff5ab4', backgroundColor: '#2a0838' },
+  trayHint: { color: '#e8c45a', fontSize: 12, fontWeight: '900', letterSpacing: 1 },
+  trayLabel: { color: '#ff8ad0', fontSize: 12, fontWeight: '900', letterSpacing: 1.5 },
+  gems: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', gap: 1, overflow: 'hidden', height: 24, alignItems: 'center' },
+  gem: { width: 22, height: 22 },
+  multi: { minWidth: 48, textAlign: 'center', color: '#ffe58a', fontSize: 22, fontWeight: '900', fontStyle: 'italic', textShadowColor: '#ff5ab4', textShadowRadius: 10, textShadowOffset: { width: 0, height: 0 } },
   freeBadge: { position: 'absolute', top: 66, left: 12, maxWidth: 230, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 14, borderWidth: 2, borderColor: '#ffd84a', backgroundColor: '#000000aa', alignItems: 'center' },
   freeText: { color: '#ffe58a', fontWeight: '900', letterSpacing: 2, fontSize: 11, textAlign: 'center' },
   freeCount: { color: '#fff', fontWeight: '900', fontSize: 24, textAlign: 'center' },
